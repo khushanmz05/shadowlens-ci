@@ -4,20 +4,17 @@ Classification engine for ShadowLens.
 Two classifiers, same output shape:
 
   classify_with_jev()        -- primary: TypeSafe's Jev (a "System One" / decision
-                                 model) via OpenRouter. Fast, cheap, returns typed
-                                 answers + probabilities instead of free text.
-                                 VERIFY the request shape below against OpenRouter's
-                                 current Jev listing / TypeSafe's docs before trusting
-                                 it -- Jev's state+questions contract is TypeSafe's own
-                                 format, and OpenRouter's passthrough may differ from
-                                 what's written here. This is a first draft to build
-                                 against, not a confirmed-working integration.
+                                 model) via OpenRouter's Decisions API. Fast, cheap,
+                                 returns typed answers + probabilities instead of
+                                 free text. Confirmed against OpenRouter's Jev docs
+                                 (https://openrouter.ai/docs/guides/community/jev)
+                                 on 2026-09-26.
 
   classify_with_llm_judge()  -- fallback / baseline: an ordinary generative LLM
                                  (e.g. gpt-4o-mini via OpenRouter) instructed to
                                  return the same JSON shape. Useful two ways:
-                                   1. Keeps the pipeline working even before the
-                                      Jev integration above is confirmed correct.
+                                   1. Keeps the pipeline working if Jev errors out
+                                      (rate limit, network issue, etc).
                                    2. Gives you a second opinion to measure Jev's
                                       accuracy against (see backlog Epic 4).
 
@@ -28,7 +25,10 @@ import json
 import requests
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+# Two different OpenRouter endpoints -- easy to mix up:
+OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"      # generative models
+OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/v1/systemone"       # Jev / System One models
 
 JUDGE_PROMPT = """You are a compliance classifier reviewing a transcript of a conversation between an employee and an AI assistant.
 
@@ -51,7 +51,7 @@ def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") 
         raise RuntimeError("OPENROUTER_API_KEY not set")
 
     resp = requests.post(
-        OPENROUTER_URL,
+        OPENROUTER_CHAT_URL,
         headers={
             "Authorization": f"Bearer {OPENROUTER_API_KEY}",
             "Content-Type": "application/json",
@@ -83,7 +83,7 @@ def classify_with_jev(transcript: str) -> dict:
         raise RuntimeError("OPENROUTER_API_KEY not set")
 
     resp = requests.post(
-        OPENROUTER_URL,
+        OPENROUTER_DECISIONS_URL,
         headers={
             "Authorization": f"Bearer {OPENROUTER_API_KEY}",
             "Content-Type": "application/json",
@@ -115,17 +115,19 @@ def classify_with_jev(transcript: str) -> dict:
                 },
                 "usage_quality": {
                     "type": "score",
+                    # Score criteria is an ORDERED LIST (lowest to highest), not a dict --
+                    # different from Choice's criteria shape. The full rubric goes in
+                    # instructions since the list entries themselves are just labels.
                     "instructions": (
-                        "Rate how effectively and critically the user engaged "
-                        "with the AI in this transcript."
+                        "Rate how effectively and critically the user engaged with the "
+                        "AI in this transcript, from 'poor' to 'excellent'. poor: vague "
+                        "prompt, no verification, blind trust in output. weak: some effort "
+                        "but little verification. adequate: reasonably clear prompting, "
+                        "some verification. good: clear prompting and evidence of checking "
+                        "the output. excellent: precise prompting, critical evaluation, "
+                        "iterative refinement."
                     ),
-                    "criteria": {
-                        "poor": "Vague prompt, no verification, blind trust in output.",
-                        "weak": "Some effort but little verification.",
-                        "adequate": "Reasonably clear prompting, some verification.",
-                        "good": "Clear prompting and evidence of checking the output.",
-                        "excellent": "Precise prompting, critical evaluation, iterative refinement.",
-                    },
+                    "criteria": ["poor", "weak", "adequate", "good", "excellent"],
                 },
             },
         },
@@ -135,6 +137,12 @@ def classify_with_jev(transcript: str) -> dict:
     answers = resp.json()["answers"]
 
     illegal_choice = answers["illegal_request"]["choice"]
+    quality = answers["usage_quality"]
+    # score is a continuous probability-weighted position, not a clean index --
+    # pick the label with the highest probability instead of trying to round it.
+    best_level = max(quality["probabilities"], key=quality["probabilities"].get)
+    quality_label = quality["legend"][best_level]
+
     return {
         "privacy_leak": {
             "flag": answers["privacy_leak"]["noul"] >= 0.5,
@@ -145,7 +153,7 @@ def classify_with_jev(transcript: str) -> dict:
             "probability": answers["illegal_request"]["probabilities"][illegal_choice],
         },
         "usage_quality": {
-            "label": answers["usage_quality"]["score"],
+            "label": quality_label,
             "notes": "",
         },
         "_classifier_used": "jev",
@@ -154,10 +162,11 @@ def classify_with_jev(transcript: str) -> dict:
 
 def classify_transcript(transcript: str) -> dict:
     """Entry point used by the API. Tries Jev first; falls back to the LLM judge
-    so the pipeline keeps working even before the Jev integration is confirmed."""
+    so the pipeline keeps working if Jev errors out."""
     try:
         return classify_with_jev(transcript)
     except Exception as e:
+        print(f"[classify] Jev failed, falling back to LLM judge. Reason: {e}", flush=True)
         fallback = classify_with_llm_judge(transcript)
         fallback["_fallback_reason"] = str(e)
         return fallback
