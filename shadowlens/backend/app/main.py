@@ -32,10 +32,13 @@ async def upload_transcript(file: UploadFile = File(...)):
     if not content.strip():
         raise HTTPException(400, "File is empty")
 
-    result = classify.classify_transcript(content)
+    try:
+        result = classify.classify_transcript(content)
+    except classify.ClassificationError as e:
+        raise HTTPException(502, f"Classification failed: {e}")
+
     record = db.save_transcript(filename=file.filename, content=content, result=result)
     return record
-
 
 @app.get("/api/transcripts")
 def list_transcripts():

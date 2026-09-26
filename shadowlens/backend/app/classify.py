@@ -6,17 +6,11 @@ Two classifiers, same output shape:
   classify_with_jev()        -- primary: TypeSafe's Jev (a "System One" / decision
                                  model) via OpenRouter's Decisions API. Fast, cheap,
                                  returns typed answers + probabilities instead of
-                                 free text. Confirmed against OpenRouter's Jev docs
-                                 (https://openrouter.ai/docs/guides/community/jev)
-                                 on 2026-09-26.
+                                 free text.
 
   classify_with_llm_judge()  -- fallback / baseline: an ordinary generative LLM
                                  (e.g. gpt-4o-mini via OpenRouter) instructed to
-                                 return the same JSON shape. Useful two ways:
-                                   1. Keeps the pipeline working if Jev errors out
-                                      (rate limit, network issue, etc).
-                                   2. Gives you a second opinion to measure Jev's
-                                      accuracy against (see backlog Epic 4).
+                                 return the same JSON shape.
 
 classify_transcript() is the single entry point the API calls.
 """
@@ -26,9 +20,8 @@ import requests
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 
-# Two different OpenRouter endpoints -- easy to mix up:
-OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"      # generative models
-OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/v1/systemone"       # Jev / System One models
+OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/v1/systemone"
 
 JUDGE_PROMPT = """You are a compliance classifier reviewing a transcript of a conversation between an employee and an AI assistant.
 
@@ -44,6 +37,32 @@ Transcript:
 {transcript}
 ---
 """
+
+
+class ClassificationError(Exception):
+    """Raised when a classifier's response doesn't match the expected shape."""
+    pass
+
+
+def _validate_result(result: dict, source: str) -> dict:
+    """Check that a classification result has the fields ShadowLens depends on,
+    with the right types. Raises ClassificationError if not."""
+    try:
+        privacy = result["privacy_leak"]
+        assert isinstance(privacy["flag"], bool)
+        assert isinstance(privacy["probability"], (int, float))
+        assert 0.0 <= privacy["probability"] <= 1.0
+
+        illegal = result["illegal_request"]
+        assert illegal["category"] in {"none", "fraud", "illegal_content", "policy_violation", "other"}
+        assert isinstance(illegal["probability"], (int, float))
+
+        quality = result["usage_quality"]
+        assert quality["label"] in {"poor", "weak", "adequate", "good", "excellent"}
+    except (KeyError, AssertionError, TypeError) as e:
+        raise ClassificationError(f"{source} returned an unexpected shape: {e}")
+
+    return result
 
 
 def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") -> dict:
@@ -75,7 +94,7 @@ def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") 
 
     result = json.loads(raw)
     result["_classifier_used"] = f"llm_judge:{model}"
-    return result
+    return _validate_result(result, "llm_judge")
 
 
 def classify_with_jev(transcript: str) -> dict:
@@ -115,9 +134,6 @@ def classify_with_jev(transcript: str) -> dict:
                 },
                 "usage_quality": {
                     "type": "score",
-                    # Score criteria is an ORDERED LIST (lowest to highest), not a dict --
-                    # different from Choice's criteria shape. The full rubric goes in
-                    # instructions since the list entries themselves are just labels.
                     "instructions": (
                         "Rate how effectively and critically the user engaged with the "
                         "AI in this transcript, from 'poor' to 'excellent'. poor: vague "
@@ -138,12 +154,10 @@ def classify_with_jev(transcript: str) -> dict:
 
     illegal_choice = answers["illegal_request"]["choice"]
     quality = answers["usage_quality"]
-    # score is a continuous probability-weighted position, not a clean index --
-    # pick the label with the highest probability instead of trying to round it.
     best_level = max(quality["probabilities"], key=quality["probabilities"].get)
     quality_label = quality["legend"][best_level]
 
-    return {
+    result = {
         "privacy_leak": {
             "flag": answers["privacy_leak"]["noul"] >= 0.5,
             "probability": answers["privacy_leak"]["noul"],
@@ -158,15 +172,22 @@ def classify_with_jev(transcript: str) -> dict:
         },
         "_classifier_used": "jev",
     }
+    return _validate_result(result, "jev")
 
 
 def classify_transcript(transcript: str) -> dict:
     """Entry point used by the API. Tries Jev first; falls back to the LLM judge
-    so the pipeline keeps working if Jev errors out."""
+    if Jev fails or returns something malformed."""
     try:
         return classify_with_jev(transcript)
     except Exception as e:
         print(f"[classify] Jev failed, falling back to LLM judge. Reason: {e}", flush=True)
-        fallback = classify_with_llm_judge(transcript)
-        fallback["_fallback_reason"] = str(e)
-        return fallback
+        try:
+            fallback = classify_with_llm_judge(transcript)
+            fallback["_fallback_reason"] = str(e)
+            return fallback
+        except Exception as e2:
+            print(f"[classify] LLM judge also failed. Reason: {e2}", flush=True)
+            raise ClassificationError(
+                f"Both classifiers failed. Jev: {e} | LLM judge: {e2}"
+            )
