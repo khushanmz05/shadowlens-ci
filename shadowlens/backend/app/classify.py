@@ -157,10 +157,19 @@ def classify_with_jev(transcript: str) -> dict:
     best_level = max(quality["probabilities"], key=quality["probabilities"].get)
     quality_label = quality["legend"][best_level]
 
+    privacy_probability = answers["privacy_leak"]["noul"]
+    if privacy_probability >= 0.6:
+        privacy_zone = "flagged"
+    elif privacy_probability >= 0.15:
+        privacy_zone = "needs_review"
+    else:
+        privacy_zone = "cleared"
+
     result = {
         "privacy_leak": {
-            "flag": answers["privacy_leak"]["noul"] >= 0.5,
-            "probability": answers["privacy_leak"]["noul"],
+            "flag": privacy_zone == "flagged",
+            "zone": privacy_zone,
+            "probability": privacy_probability,
         },
         "illegal_request": {
             "category": illegal_choice,
