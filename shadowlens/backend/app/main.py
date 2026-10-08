@@ -1,5 +1,7 @@
+from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv()  # must run before importing classify, which reads OPENROUTER_API_KEY at import time
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
