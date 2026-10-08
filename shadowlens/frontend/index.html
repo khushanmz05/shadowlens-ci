@@ -28,7 +28,7 @@
   <table>
     <thead>
       <tr>
-        <th>ID</th><th>File</th><th>Privacy leak</th><th>Illegal req.</th><th>Usage quality</th><th>Classifier</th>
+        <th>ID</th><th>File</th><th>Privacy leak</th><th>Decision</th><th>Illegal req.</th><th>Usage quality</th><th>Classifier</th>
       </tr>
     </thead>
     <tbody id="rows"></tbody>
@@ -70,16 +70,26 @@ async function uploadFile(file) {
 async function loadTranscripts() {
   const res = await fetch(`${API}/transcripts`);
   const data = await res.json();
-  rows.innerHTML = data.map(t => `
+ rows.innerHTML = data.map(t => {
+  const privacyProb = t.privacy_leak_prob ?? 0;
+  const decision = privacyProb >= 0.60
+    ? 'FLAGGED'
+    : privacyProb >= 0.15
+      ? 'NEEDS REVIEW'
+      : 'CLEARED';
+
+  return `
     <tr>
       <td>${t.id}</td>
       <td>${t.filename}</td>
-      <td class="${t.privacy_leak_flag ? 'flag-yes' : 'flag-no'}">${t.privacy_leak_flag ? 'YES' : 'no'} (${(t.privacy_leak_prob ?? 0).toFixed(2)})</td>
+      <td class="${t.privacy_leak_flag ? 'flag-yes' : 'flag-no'}">${t.privacy_leak_flag ? 'YES' : 'no'} (${privacyProb.toFixed(2)})</td>
+      <td>${decision}</td>
       <td>${t.illegal_request_category}</td>
       <td>${t.usage_quality_label}</td>
       <td>${t.classifier_used}</td>
     </tr>
-  `).join('');
+  `;
+}).join('');
 }
 
 loadTranscripts();
