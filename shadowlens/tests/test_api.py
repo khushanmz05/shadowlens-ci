@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+import sqlite3
 from app.main import app
 from app import db as db_module
 from app import classify as classify_module
@@ -49,3 +50,236 @@ def test_upload_empty_file_rejected(tmp_path, monkeypatch):
         files={"file": ("empty.txt", b"   ", "text/plain")},
     )
     assert resp.status_code == 400
+
+
+def test_database_migration_is_idempotent(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    db_module.init_db()
+
+    conn = db_module.get_conn()
+    tables = {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    conn.close()
+
+    assert {
+        "users",
+        "organisations",
+        "organisation_memberships",
+        "transcripts",
+        "parsed_entries",
+    }.issubset(tables)
+
+
+def test_migration_preserves_existing_transcripts(tmp_path, monkeypatch):
+    db_path = tmp_path / "legacy.db"
+    monkeypatch.setattr(db_module, "DB_PATH", str(db_path))
+
+    # Simulate the original database schema.
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        """
+        CREATE TABLE transcripts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            filename TEXT,
+            content TEXT,
+            uploaded_at TEXT,
+            privacy_leak_flag INTEGER,
+            privacy_leak_prob REAL,
+            illegal_request_category TEXT,
+            illegal_request_prob REAL,
+            usage_quality_label TEXT,
+            classifier_used TEXT,
+            raw_result TEXT
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO transcripts (filename, content) VALUES (?, ?)",
+        ("old.txt", "User: hello"),
+    )
+    conn.commit()
+    conn.close()
+
+    db_module.init_db()
+
+    conn = db_module.get_conn()
+    row = conn.execute(
+        "SELECT id, filename, content, organisation_id, uploaded_by_user_id "
+        "FROM transcripts"
+    ).fetchone()
+    conn.close()
+
+    assert row == (1, "old.txt", "User: hello", None, None)
+
+
+def test_parsed_entries_are_saved_in_sequence(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    result = {
+        "privacy_leak": {"flag": False, "probability": 0.05},
+        "illegal_request": {"category": "none", "probability": 0.02},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "test",
+    }
+    entries = [
+        {"role": "User", "content": "Hello"},
+        {"role": "AI", "content": "Hi there"},
+    ]
+
+    saved = db_module.save_transcript(
+        "conversation.txt",
+        "User: Hello\nAI: Hi there",
+        result,
+        entries=entries,
+    )
+
+    stored = db_module.list_parsed_entries(saved["id"])
+
+    assert [entry["sequence_number"] for entry in stored] == [1, 2]
+    assert [entry["role"] for entry in stored] == ["User", "AI"]
+    assert [entry["content"] for entry in stored] == ["Hello", "Hi there"]
+
+
+def test_parsed_entry_requires_existing_transcript(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    conn = db_module.get_conn()
+    try:
+        conn.execute(
+            """
+            INSERT INTO parsed_entries
+                (transcript_id, sequence_number, role, content)
+            VALUES (?, ?, ?, ?)
+            """,
+            (9999, 1, "User", "orphan"),
+        )
+        conn.commit()
+        assert False, "Expected a foreign-key violation"
+    except sqlite3.IntegrityError:
+        pass
+    finally:
+        conn.close()
+
+
+def test_membership_requires_existing_user_and_organisation(
+    tmp_path, monkeypatch
+):
+    _fresh_db(tmp_path, monkeypatch)
+
+    conn = db_module.get_conn()
+    try:
+        conn.execute(
+            """
+            INSERT INTO organisation_memberships
+                (user_id, organisation_id, role)
+            VALUES (?, ?, ?)
+            """,
+            (9999, 9999, "admin"),
+        )
+        conn.commit()
+        assert False, "Expected a foreign-key violation"
+    except sqlite3.IntegrityError:
+        pass
+    finally:
+        conn.close()
+
+
+def test_upload_saves_parsed_entries(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    fake_result = {
+        "privacy_leak": {"flag": False, "probability": 0.05},
+        "illegal_request": {"category": "none", "probability": 0.02},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "fake",
+    }
+    monkeypatch.setattr(
+        classify_module,
+        "classify_transcript",
+        lambda text: fake_result,
+    )
+
+    client = TestClient(app)
+    response = client.post(
+        "/api/transcripts",
+        files={
+            "file": (
+                "conversation.txt",
+                b"User: Hello\nAI: Hi there",
+                "text/plain",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+
+    transcript_id = response.json()["id"]
+    entries = db_module.list_parsed_entries(transcript_id)
+
+    assert [
+        (entry["sequence_number"], entry["role"], entry["content"])
+        for entry in entries
+    ] == [
+        (1, "User", "Hello"),
+        (2, "AI", "Hi there"),
+    ]
+
+
+
+def test_migration_rolls_back_on_failure(tmp_path, monkeypatch):
+    db_path = tmp_path / "rollback.db"
+    monkeypatch.setattr(db_module, "DB_PATH", str(db_path))
+
+    conn = sqlite3.connect(db_path)
+    conn.execute("""
+        CREATE TABLE transcripts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            filename TEXT,
+            content TEXT
+        )
+    """)
+    conn.execute(
+        "INSERT INTO transcripts (filename, content) VALUES (?, ?)",
+        ("existing.txt", "keep this"),
+    )
+    conn.commit()
+    conn.close()
+
+    def fail_parsed_entries(conn):
+        raise sqlite3.OperationalError("simulated migration failure")
+
+    monkeypatch.setattr(
+        db_module, "_create_parsed_entries_table", fail_parsed_entries
+    )
+
+    try:
+        db_module.init_db()
+        assert False, "Expected migration to fail"
+    except sqlite3.OperationalError as exc:
+        assert "simulated migration failure" in str(exc)
+
+    conn = sqlite3.connect(db_path)
+    tables = {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    columns = {
+        row[1]
+        for row in conn.execute("PRAGMA table_info(transcripts)").fetchall()
+    }
+    record = conn.execute(
+        "SELECT filename, content FROM transcripts WHERE id = 1"
+    ).fetchone()
+    conn.close()
+
+    assert tables == {"transcripts", "sqlite_sequence"}
+    assert "organisation_id" not in columns
+    assert "uploaded_by_user_id" not in columns
+    assert record == ("existing.txt", "keep this")

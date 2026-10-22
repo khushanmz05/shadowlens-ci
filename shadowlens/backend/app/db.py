@@ -1,9 +1,9 @@
-"""
-Minimal SQLite storage for the ShadowLens POC.
 
-Deliberately not Postgres/SQLAlchemy yet -- the goal for week 1-2 is a working
-end-to-end pipeline (upload -> classify -> store -> display), not a production
-database. Swap this module out for a real DB once the pipeline works.
+"""
+SQLite storage for the ShadowLens proof of concept.
+
+Keeps the existing transcript classification fields while adding
+organisation, user, membership, and parsed-message relationships.
 """
 import sqlite3
 import json
@@ -14,75 +14,197 @@ DB_PATH = os.path.join(os.path.dirname(__file__), "..", "shadowlens.db")
 
 
 def get_conn():
-    return sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+def _create_parsed_entries_table(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS parsed_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            transcript_id INTEGER NOT NULL,
+            sequence_number INTEGER NOT NULL,
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            UNIQUE (transcript_id, sequence_number),
+            FOREIGN KEY (transcript_id)
+                REFERENCES transcripts(id) ON DELETE CASCADE
+        )
+    """)
 
 
 def init_db():
     conn = get_conn()
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS transcripts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT,
-            content TEXT,
-            uploaded_at TEXT,
-            privacy_leak_flag INTEGER,
-            privacy_leak_prob REAL,
-            illegal_request_category TEXT,
-            illegal_request_prob REAL,
-            usage_quality_label TEXT,
-            classifier_used TEXT,
-            raw_result TEXT
-        )
-        """
-    )
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS organisations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                email TEXT NOT NULL UNIQUE,
+                display_name TEXT,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS organisation_memberships (
+                user_id INTEGER NOT NULL,
+                organisation_id INTEGER NOT NULL,
+                role TEXT NOT NULL CHECK (role IN ('admin', 'manager')),
+                PRIMARY KEY (user_id, organisation_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (organisation_id)
+                    REFERENCES organisations(id) ON DELETE CASCADE
+            )
+        """)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS transcripts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT,
+                content TEXT,
+                uploaded_at TEXT,
+                privacy_leak_flag INTEGER,
+                privacy_leak_prob REAL,
+                illegal_request_category TEXT,
+                illegal_request_prob REAL,
+                usage_quality_label TEXT,
+                classifier_used TEXT,
+                raw_result TEXT
+            )
+        """)
+
+        columns = {
+            row[1]
+            for row in conn.execute(
+                "PRAGMA table_info(transcripts)"
+            ).fetchall()
+        }
+
+        if "organisation_id" not in columns:
+            conn.execute("""
+                ALTER TABLE transcripts
+                ADD COLUMN organisation_id INTEGER
+                REFERENCES organisations(id) ON DELETE SET NULL
+            """)
+
+        if "uploaded_by_user_id" not in columns:
+            conn.execute("""
+                ALTER TABLE transcripts
+                ADD COLUMN uploaded_by_user_id INTEGER
+                REFERENCES users(id) ON DELETE SET NULL
+            """)
+
+        _create_parsed_entries_table(conn)
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
-def save_transcript(filename: str, content: str, result: dict) -> dict:
+
+def save_transcript(
+    filename: str,
+    content: str,
+    result: dict,
+    entries: list | None = None,
+    organisation_id: int | None = None,
+    uploaded_by_user_id: int | None = None,
+) -> dict:
     conn = get_conn()
-    cur = conn.execute(
-        """
-        INSERT INTO transcripts
-            (filename, content, uploaded_at, privacy_leak_flag, privacy_leak_prob,
-             illegal_request_category, illegal_request_prob, usage_quality_label,
-             classifier_used, raw_result)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            filename,
-            content,
-            datetime.datetime.utcnow().isoformat(),
-            int(result["privacy_leak"]["flag"]),
-            result["privacy_leak"]["probability"],
-            result["illegal_request"]["category"],
-            result["illegal_request"]["probability"],
-            result["usage_quality"]["label"],
-            result.get("_classifier_used", "unknown"),
-            json.dumps(result),
-        ),
-    )
-    conn.commit()
-    row_id = cur.lastrowid
-    conn.close()
-    return {"id": row_id, "filename": filename, **result}
+    try:
+        cur = conn.execute(
+            """
+            INSERT INTO transcripts
+                (filename, content, uploaded_at, privacy_leak_flag,
+                 privacy_leak_prob, illegal_request_category,
+                 illegal_request_prob, usage_quality_label, classifier_used,
+                 raw_result, organisation_id, uploaded_by_user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                filename,
+                content,
+                datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                int(result["privacy_leak"]["flag"]),
+                result["privacy_leak"]["probability"],
+                result["illegal_request"]["category"],
+                result["illegal_request"]["probability"],
+                result["usage_quality"]["label"],
+                result.get("_classifier_used", "unknown"),
+                json.dumps(result),
+                organisation_id,
+                uploaded_by_user_id,
+            ),
+        )
+        row_id = cur.lastrowid
+
+        for index, entry in enumerate(entries or [], start=1):
+            conn.execute(
+                """
+                INSERT INTO parsed_entries
+                    (transcript_id, sequence_number, role, content)
+                VALUES (?, ?, ?, ?)
+                """,
+                (row_id, index, entry["role"], entry["content"]),
+            )
+
+        conn.commit()
+        return {"id": row_id, "filename": filename, **result}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def list_transcripts() -> list:
     conn = get_conn()
-    rows = conn.execute(
-        """
-        SELECT id, filename, uploaded_at, privacy_leak_flag, privacy_leak_prob,
-               illegal_request_category, illegal_request_prob, usage_quality_label,
-               classifier_used
-        FROM transcripts ORDER BY id DESC
-        """
-    ).fetchall()
-    conn.close()
-    cols = [
-        "id", "filename", "uploaded_at", "privacy_leak_flag", "privacy_leak_prob",
-        "illegal_request_category", "illegal_request_prob", "usage_quality_label",
-        "classifier_used",
-    ]
-    return [dict(zip(cols, r)) for r in rows]
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, filename, uploaded_at, privacy_leak_flag,
+                   privacy_leak_prob, illegal_request_category,
+                   illegal_request_prob, usage_quality_label, classifier_used
+            FROM transcripts ORDER BY id DESC
+            """
+        ).fetchall()
+        cols = [
+            "id", "filename", "uploaded_at", "privacy_leak_flag",
+            "privacy_leak_prob", "illegal_request_category",
+            "illegal_request_prob", "usage_quality_label", "classifier_used",
+        ]
+        return [dict(zip(cols, row)) for row in rows]
+    finally:
+        conn.close()
+
+
+def list_parsed_entries(transcript_id: int) -> list:
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, transcript_id, sequence_number, role, content
+            FROM parsed_entries
+            WHERE transcript_id = ?
+            ORDER BY sequence_number
+            """,
+            (transcript_id,),
+        ).fetchall()
+        cols = ["id", "transcript_id", "sequence_number", "role", "content"]
+        return [dict(zip(cols, row)) for row in rows]
+    finally:
+        conn.close()

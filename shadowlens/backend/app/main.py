@@ -23,12 +23,14 @@ def startup():
     db.init_db()
 
 
+
 @app.post("/api/transcripts")
 async def upload_transcript(file: UploadFile = File(...)):
     raw = await file.read()
 
     try:
         content = parsers.parse_transcript(file.filename, raw)
+        entries = parsers.parse_transcript_entries(file.filename, raw)
     except (UnicodeDecodeError, ValueError) as e:
         raise HTTPException(400, str(e))
 
@@ -40,8 +42,14 @@ async def upload_transcript(file: UploadFile = File(...)):
     except classify.ClassificationError as e:
         raise HTTPException(502, f"Classification failed: {e}")
 
-    record = db.save_transcript(filename=file.filename, content=content, result=result)
+    record = db.save_transcript(
+        filename=file.filename,
+        content=content,
+        result=result,
+        entries=entries,
+    )
     return record
+
 
 
 @app.get("/api/transcripts")
