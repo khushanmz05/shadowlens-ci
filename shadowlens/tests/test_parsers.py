@@ -1,5 +1,9 @@
 import json
-from app.parsers import parse_chatgpt_export, parse_transcript
+from app.parsers import (
+    parse_chatgpt_export,
+    parse_transcript,
+    parse_transcript_entries,
+)
 
 
 def make_export(messages):
@@ -41,3 +45,44 @@ def test_invalid_json_raises_value_error():
         assert False, "should have raised"
     except ValueError:
         pass
+
+
+def test_parse_plain_text_entries_preserves_message_order():
+    entries = parse_transcript_entries(
+        "notes.txt",
+        b"User: Hello\nAI: Hi there\nUser: Thanks",
+    )
+
+    assert entries == [
+        {"role": "User", "content": "Hello"},
+        {"role": "AI", "content": "Hi there"},
+        {"role": "User", "content": "Thanks"},
+    ]
+
+
+def test_parse_unlabelled_text_as_unknown_entry():
+    entries = parse_transcript_entries(
+        "notes.txt",
+        b"Some unlabelled text",
+    )
+
+    assert entries == [
+        {"role": "unknown", "content": "Some unlabelled text"},
+    ]
+
+
+def test_parse_chatgpt_export_into_structured_entries():
+    export = make_export([
+        ("user", "Hello"),
+        ("assistant", "Hi there"),
+    ])
+
+    entries = parse_transcript_entries(
+        "conversations.json",
+        export.encode("utf-8"),
+    )
+
+    assert entries == [
+        {"role": "User", "content": "Hello"},
+        {"role": "AI", "content": "Hi there"},
+    ]
