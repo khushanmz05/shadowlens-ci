@@ -358,3 +358,112 @@ def test_list_transcripts_includes_saved_usage_metrics(
     assert len(records) == 1
     assert records[0]["usage_metrics"]["transcript_length"]["value"] == 13
     assert records[0]["usage_metrics"]["human_content_chars"] == 5
+
+
+def test_incidents_feed_includes_flagged_transcripts(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    result = {
+        "privacy_leak": {"flag": True, "probability": 0.85},
+        "illegal_request": {"category": "none", "probability": 0.1},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "test",
+    }
+    db_module.save_transcript("flagged.txt", "Sensitive content", result)
+
+    client = TestClient(app)
+    response = client.get("/api/incidents")
+
+    assert response.status_code == 200
+    incidents = response.json()
+    assert len(incidents) == 1
+    assert incidents[0]["filename"] == "flagged.txt"
+    assert incidents[0]["privacy_leak_prob"] == 0.85
+
+
+def test_incidents_feed_includes_illegal_request(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    result = {
+        "privacy_leak": {"flag": False, "probability": 0.05},
+        "illegal_request": {"category": "fraud", "probability": 0.9},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "test",
+    }
+    db_module.save_transcript("fraud.txt", "Suspicious request", result)
+
+    client = TestClient(app)
+    response = client.get("/api/incidents")
+
+    assert response.status_code == 200
+    incidents = response.json()
+    assert len(incidents) == 1
+    assert incidents[0]["illegal_request_category"] == "fraud"
+
+
+def test_incidents_feed_does_not_treat_missing_probability_as_zero_incident(
+    tmp_path, monkeypatch
+):
+    _fresh_db(tmp_path, monkeypatch)
+
+    result = {
+        "privacy_leak": {"flag": False, "probability": None},
+        "illegal_request": {"category": "none", "probability": None},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "test",
+    }
+    db_module.save_transcript("unknown.txt", "Unclassified content", result)
+
+    client = TestClient(app)
+    response = client.get("/api/incidents")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_transcript_detail_returns_content_and_evidence(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    result = {
+        "privacy_leak": {"flag": True, "probability": 0.9},
+        "illegal_request": {"category": "none", "probability": 0.1},
+        "usage_quality": {"label": "good", "notes": "Clear prompts"},
+        "_classifier_used": "test",
+    }
+    saved = db_module.save_transcript(
+        "detail.txt",
+        "User: hello\nAI: hi",
+        result,
+        entries=[
+            {"role": "User", "content": "hello"},
+            {"role": "AI", "content": "hi"},
+        ],
+    )
+
+    client = TestClient(app)
+    response = client.get(f"/api/transcripts/{saved['id']}")
+
+    assert response.status_code == 200
+    transcript = response.json()
+    assert transcript["content"] == "User: hello\nAI: hi"
+    assert transcript["raw_result"]["privacy_leak"]["probability"] == 0.9
+    assert len(transcript["parsed_entries"]) == 2
+
+
+def test_transcript_detail_returns_404_for_unknown_id(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    client = TestClient(app)
+    response = client.get("/api/transcripts/99999")
+
+    assert response.status_code == 404
+
+
+def test_incidents_feed_handles_empty_database(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    client = TestClient(app)
+    response = client.get("/api/incidents")
+
+    assert response.status_code == 200
+    assert response.json() == []

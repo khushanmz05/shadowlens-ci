@@ -1,98 +1,730 @@
+
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<title>ShadowLens (dev)</title>
-<style>
-  body { font-family: -apple-system, Arial, sans-serif; max-width: 900px; margin: 40px auto; padding: 0 20px; color: #1b1f3b; }
-  h1 { margin-bottom: 4px; }
-  .sub { color: #6b7280; margin-top: 0; }
-  #dropzone { border: 2px dashed #cadcfc; border-radius: 10px; padding: 40px; text-align: center; color: #6b7280; margin: 24px 0; cursor: pointer; }
-  #dropzone.drag { background: #f7f9fc; border-color: #1e2761; }
-  table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
-  th { color: #6b7280; font-weight: 600; }
-  .flag-yes { color: #ff6b35; font-weight: bold; }
-  .flag-no { color: #6b7280; }
-  #status { font-size: 13px; color: #6b7280; margin-top: 8px; }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShadowLens — Incident Dashboard</title>
+
+  <style>
+    :root {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color: #1b1f3b;
+      background: #f7f8fc;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      max-width: 1100px;
+      margin: 36px auto;
+      padding: 0 22px;
+    }
+
+    h1 {
+      margin-bottom: 4px;
+    }
+
+    h2 {
+      margin-top: 32px;
+      margin-bottom: 8px;
+    }
+
+    h3 {
+      margin-top: 0;
+    }
+
+    .sub {
+      color: #6b7280;
+      margin-top: 0;
+    }
+
+    #dropzone {
+      border: 2px dashed #cadcfc;
+      border-radius: 12px;
+      padding: 34px;
+      text-align: center;
+      color: #6b7280;
+      margin: 24px 0;
+      cursor: pointer;
+      background: white;
+    }
+
+    #dropzone:hover,
+    #dropzone.drag {
+      background: #eef3ff;
+      border-color: #1e2761;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: white;
+      color: #1b1f3b;
+      border-radius: 7px;
+      padding: 8px 12px;
+    }
+
+    button:hover {
+      background: #eef2ff;
+    }
+
+    button:focus-visible {
+      outline: 2px solid #5268c9;
+      outline-offset: 2px;
+    }
+
+    #status,
+    #incidentStatus {
+      font-size: 14px;
+      color: #6b7280;
+      margin: 10px 0;
+    }
+
+    .incident-list {
+      display: grid;
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .incident {
+      background: white;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 2px 6px rgb(15 23 42 / 4%);
+    }
+
+    .incident-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .incident h3 {
+      margin-bottom: 6px;
+      overflow-wrap: anywhere;
+    }
+
+    .incident p {
+      margin: 7px 0;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    .badge {
+      display: inline-block;
+      border-radius: 20px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #fff0e8;
+      color: #a33c0b;
+    }
+
+    .badge.review {
+      background: #fff6d9;
+      color: #805b00;
+    }
+
+    .badge.illegal {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .muted {
+      color: #6b7280;
+    }
+
+    .flag-yes {
+      color: #c2410c;
+      font-weight: 700;
+    }
+
+    .flag-no {
+      color: #64748b;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      background: white;
+      border-radius: 10px;
+      border: 1px solid #e2e8f0;
+      margin-top: 16px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 760px;
+    }
+
+    th,
+    td {
+      text-align: left;
+      padding: 11px 12px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 13px;
+    }
+
+    th {
+      color: #6b7280;
+      font-weight: 600;
+      background: #f8fafc;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    #detail {
+      margin-top: 28px;
+      padding: 22px;
+      background: white;
+      border: 1px solid #cadcfc;
+      border-radius: 12px;
+    }
+
+    #detail[hidden] {
+      display: none;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .detail-item {
+      padding: 12px;
+      border-radius: 8px;
+      background: #f8fafc;
+      overflow-wrap: anywhere;
+    }
+
+    .detail-item strong {
+      display: block;
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #f8fafc;
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      max-height: 500px;
+      overflow: auto;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .section-heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 600px) {
+      body {
+        margin-top: 20px;
+        padding: 0 14px;
+      }
+
+      #dropzone {
+        padding: 24px 14px;
+      }
+
+      .incident {
+        padding: 14px;
+      }
+    }
+  </style>
 </head>
+
 <body>
-  <h1>ShadowLens</h1>
-  <p class="sub">Drop a transcript file to classify it. This is a dev scaffold, not the final UI.</p>
+  <header>
+    <h1>ShadowLens</h1>
+    <p class="sub">
+      Review AI conversation risks, classification results, and transcript evidence.
+    </p>
+  </header>
 
-  <div id="dropzone">Click or drag a transcript (.txt/.json) here</div>
-  <input type="file" id="fileInput" style="display:none" />
-  <div id="status"></div>
+  <section aria-labelledby="uploadHeading">
+    <h2 id="uploadHeading">Upload transcript</h2>
+    <p class="sub">Upload a .txt or .json transcript for classification.</p>
 
-  <table>
-    <thead>
-      <tr>
-        <th>ID</th><th>File</th><th>Privacy leak</th><th>Decision</th><th>Illegal req.</th><th>Usage quality</th><th>Classifier</th>
-      </tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
+    <div id="dropzone" role="button" tabindex="0"
+         aria-label="Choose or drop a transcript file">
+      Click to choose a transcript or drag a .txt/.json file here
+    </div>
+
+    <input type="file" id="fileInput" accept=".txt,.json"
+           style="display:none" />
+
+    <div id="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <section aria-labelledby="incidentsHeading">
+    <div class="section-heading">
+      <div>
+        <h2 id="incidentsHeading">Flagged incidents</h2>
+        <p class="sub">
+          Privacy risks, cases needing review, and detected illegal or policy-violating requests.
+        </p>
+      </div>
+      <button id="refreshIncidents" type="button">Refresh incidents</button>
+    </div>
+
+    <div id="incidentStatus" role="status" aria-live="polite">
+      Loading incidents...
+    </div>
+    <div id="incidents" class="incident-list"></div>
+  </section>
+
+  <section aria-labelledby="transcriptsHeading">
+    <h2 id="transcriptsHeading">All transcripts</h2>
+    <p class="sub">Open any transcript to inspect its stored classification details.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>File</th>
+            <th>Privacy leak</th>
+            <th>Decision</th>
+            <th>Illegal request</th>
+            <th>Usage quality</th>
+            <th>Classifier</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="8">Loading transcripts...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="detail" hidden aria-labelledby="detailTitle">
+    <div class="section-heading">
+      <h2 id="detailTitle">Transcript details</h2>
+      <button id="closeDetail" type="button">Close details</button>
+    </div>
+    <div id="detailContent"></div>
+  </section>
 
 <script>
-const dropzone = document.getElementById('dropzone');
-const fileInput = document.getElementById('fileInput');
-const status = document.getElementById('status');
-const rows = document.getElementById('rows');
-const API = 'http://localhost:8000/api';
+  const dropzone = document.getElementById("dropzone");
+  const fileInput = document.getElementById("fileInput");
+  const status = document.getElementById("status");
+  const rows = document.getElementById("rows");
+  const incidents = document.getElementById("incidents");
+  const incidentStatus = document.getElementById("incidentStatus");
+  const detail = document.getElementById("detail");
+  const detailTitle = document.getElementById("detailTitle");
+  const detailContent = document.getElementById("detailContent");
 
-dropzone.addEventListener('click', () => fileInput.click());
-dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
-dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
-dropzone.addEventListener('drop', e => {
-  e.preventDefault();
-  dropzone.classList.remove('drag');
-  if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
-});
-fileInput.addEventListener('change', () => {
-  if (fileInput.files.length) uploadFile(fileInput.files[0]);
-});
+  const API = "http://localhost:8000/api";
 
-async function uploadFile(file) {
-  status.textContent = `Classifying ${file.name}...`;
-  const formData = new FormData();
-  formData.append('file', file);
-  try {
-    const res = await fetch(`${API}/transcripts`, { method: 'POST', body: formData });
-    if (!res.ok) throw new Error(await res.text());
-    status.textContent = 'Done.';
-    loadTranscripts();
-  } catch (err) {
-    status.textContent = 'Error: ' + err.message;
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
   }
-}
 
-async function loadTranscripts() {
-  const res = await fetch(`${API}/transcripts`);
-  const data = await res.json();
- rows.innerHTML = data.map(t => {
-  const privacyProb = t.privacy_leak_prob ?? 0;
-  const decision = privacyProb >= 0.60
-    ? 'FLAGGED'
-    : privacyProb >= 0.15
-      ? 'NEEDS REVIEW'
-      : 'CLEARED';
+  function formatProbability(value) {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      return "Unavailable";
+    }
+    return `${(value * 100).toFixed(1)}%`;
+  }
 
-  return `
-    <tr>
-      <td>${t.id}</td>
-      <td>${t.filename}</td>
-      <td class="${t.privacy_leak_flag ? 'flag-yes' : 'flag-no'}">${t.privacy_leak_flag ? 'YES' : 'no'} (${privacyProb.toFixed(2)})</td>
-      <td>${decision}</td>
-      <td>${t.illegal_request_category}</td>
-      <td>${t.usage_quality_label}</td>
-      <td>${t.classifier_used}</td>
-    </tr>
-  `;
-}).join('');
-}
+  function privacyDecision(probability) {
+    if (typeof probability !== "number" || !Number.isFinite(probability)) {
+      return "UNKNOWN";
+    }
+    if (probability >= 0.60) return "FLAGGED";
+    if (probability >= 0.15) return "NEEDS REVIEW";
+    return "CLEARED";
+  }
 
-loadTranscripts();
+  function decisionBadge(decision) {
+    if (decision === "NEEDS REVIEW") return "badge review";
+    if (decision === "FLAGGED") return "badge";
+    return "badge review";
+  }
+
+  function isIncident(transcript) {
+    const decision = privacyDecision(transcript.privacy_leak_prob);
+    const category = transcript.illegal_request_category;
+
+    return decision === "FLAGGED" ||
+      decision === "NEEDS REVIEW" ||
+      (typeof category === "string" &&
+       category !== "" &&
+       category !== "none");
+  }
+
+  async function apiGet(path) {
+    const response = await fetch(`${API}${path}`);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+    }
+    return response.json();
+  }
+
+  dropzone.addEventListener("click", () => fileInput.click());
+
+  dropzone.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  dropzone.addEventListener("dragover", event => {
+    event.preventDefault();
+    dropzone.classList.add("drag");
+  });
+
+  dropzone.addEventListener("dragleave", () => {
+    dropzone.classList.remove("drag");
+  });
+
+  dropzone.addEventListener("drop", event => {
+    event.preventDefault();
+    dropzone.classList.remove("drag");
+
+    if (event.dataTransfer.files.length) {
+      uploadFile(event.dataTransfer.files[0]);
+    }
+  });
+
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files.length) {
+      uploadFile(fileInput.files[0]);
+    }
+  });
+
+  async function uploadFile(file) {
+    if (!/\.(txt|json)$/i.test(file.name)) {
+      status.textContent = "Please select a .txt or .json file.";
+      return;
+    }
+
+    status.textContent = `Classifying ${file.name}...`;
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const response = await fetch(`${API}/transcripts`, {
+        method: "POST",
+        body: formData
+      });
+
+      if (!response.ok) {
+        throw new Error(await response.text());
+      }
+
+      status.textContent = `${file.name} classified successfully.`;
+      fileInput.value = "";
+
+      await Promise.all([loadTranscripts(), loadIncidents()]);
+    } catch (error) {
+      status.textContent = `Upload failed: ${error.message}`;
+    }
+  }
+
+  async function loadTranscripts() {
+    rows.innerHTML = `<tr><td colspan="8">Loading transcripts...</td></tr>`;
+
+    try {
+      const data = await apiGet("/transcripts");
+
+      if (!Array.isArray(data)) {
+        throw new Error("The transcript API returned an unexpected response.");
+      }
+
+      if (data.length === 0) {
+        rows.innerHTML = `<tr><td colspan="8">No transcripts uploaded yet.</td></tr>`;
+        return;
+      }
+
+      rows.innerHTML = data.map(transcript => {
+        const decision = privacyDecision(transcript.privacy_leak_prob);
+        const privacyFlag = transcript.privacy_leak_flag;
+
+        let privacyText = "Unavailable";
+        let privacyClass = "flag-no";
+
+        if (typeof privacyFlag === "number" || typeof privacyFlag === "boolean") {
+          privacyText = privacyFlag === true || privacyFlag === 1 ? "YES" : "NO";
+          privacyClass = privacyFlag === true || privacyFlag === 1
+            ? "flag-yes"
+            : "flag-no";
+        }
+
+        const probability = formatProbability(transcript.privacy_leak_prob);
+        const category = transcript.illegal_request_category ?? "Unavailable";
+
+        return `
+          <tr>
+            <td>${escapeHtml(transcript.id)}</td>
+            <td>${escapeHtml(transcript.filename || "Unnamed transcript")}</td>
+            <td class="${privacyClass}">
+              ${privacyText} (${probability})
+            </td>
+            <td>${escapeHtml(decision)}</td>
+            <td>${escapeHtml(category)}</td>
+            <td>${escapeHtml(transcript.usage_quality_label ?? "Unavailable")}</td>
+            <td>${escapeHtml(transcript.classifier_used ?? "Unavailable")}</td>
+            <td>
+              <button type="button" data-open-id="${escapeHtml(transcript.id)}">
+                Inspect
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    } catch (error) {
+      rows.innerHTML = `
+        <tr><td colspan="8">Unable to load transcripts: ${escapeHtml(error.message)}</td></tr>
+      `;
+    }
+  }
+
+  async function loadIncidents() {
+    incidents.innerHTML = "";
+    incidentStatus.textContent = "Loading incidents...";
+
+    try {
+      const data = await apiGet("/incidents");
+
+      if (!Array.isArray(data)) {
+        throw new Error("The incidents API returned an unexpected response.");
+      }
+
+      if (data.length === 0) {
+        incidentStatus.textContent = "No incidents found.";
+        return;
+      }
+
+      const filtered = data.filter(isIncident);
+
+      if (filtered.length === 0) {
+        incidentStatus.textContent = "No incidents found.";
+        return;
+      }
+
+      incidentStatus.textContent =
+        `${filtered.length} incident transcript(s) found.`;
+
+      incidents.innerHTML = filtered.map(transcript => {
+        const decision = privacyDecision(transcript.privacy_leak_prob);
+        const category = transcript.illegal_request_category;
+        const hasIllegalCategory =
+          typeof category === "string" &&
+          category !== "" &&
+          category !== "none";
+
+        const reasons = [];
+
+        if (decision === "FLAGGED") {
+          reasons.push("Privacy risk flagged");
+        } else if (decision === "NEEDS REVIEW") {
+          reasons.push("Privacy risk needs review");
+        }
+
+        if (hasIllegalCategory) {
+          reasons.push(`Illegal request: ${category}`);
+        }
+
+        if (reasons.length === 0) {
+          reasons.push("Incident detected; details require inspection");
+        }
+
+        const badgeClass = hasIllegalCategory
+          ? "badge illegal"
+          : decisionBadge(decision);
+
+        return `
+          <article class="incident">
+            <div class="incident-header">
+              <div>
+                <h3>${escapeHtml(transcript.filename || "Unnamed transcript")}</h3>
+                <p class="muted">
+                  Incident #${escapeHtml(transcript.id)}
+                  · Uploaded ${escapeHtml(transcript.uploaded_at || "Unknown date")}
+                </p>
+              </div>
+              <span class="${badgeClass}">${escapeHtml(decision)}</span>
+            </div>
+
+            <p><strong>Reason:</strong> ${escapeHtml(reasons.join("; "))}</p>
+            <p><strong>Privacy confidence:</strong>
+              ${escapeHtml(formatProbability(transcript.privacy_leak_prob))}
+            </p>
+            <p><strong>Illegal-request category:</strong>
+              ${escapeHtml(category ?? "Unavailable")}
+            </p>
+            <p><strong>Illegal-request confidence:</strong>
+              ${escapeHtml(formatProbability(transcript.illegal_request_prob))}
+            </p>
+            <p><strong>Usage quality:</strong>
+              ${escapeHtml(transcript.usage_quality_label ?? "Unavailable")}
+            </p>
+            <p><strong>Classifier:</strong>
+              ${escapeHtml(transcript.classifier_used ?? "Unavailable")}
+            </p>
+
+            <button type="button" data-open-id="${escapeHtml(transcript.id)}">
+              Inspect transcript and evidence
+            </button>
+          </article>
+        `;
+      }).join("");
+    } catch (error) {
+      incidentStatus.textContent = `Unable to load incidents: ${error.message}`;
+    }
+  }
+
+  async function openTranscript(id) {
+    detail.hidden = false;
+    detailTitle.textContent = `Transcript #${id}`;
+    detailContent.textContent = "Loading transcript details...";
+
+    detail.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    try {
+      const transcript = await apiGet(`/transcripts/${encodeURIComponent(id)}`);
+
+      const decision = privacyDecision(transcript.privacy_leak_prob);
+      const rawResult = transcript.raw_result;
+      const parsedEntries = Array.isArray(transcript.parsed_entries)
+        ? transcript.parsed_entries
+        : [];
+
+      const transcriptText = typeof transcript.content === "string"
+        ? transcript.content
+        : "";
+
+      const messageContent = parsedEntries.length
+        ? parsedEntries.map(entry =>
+            `${entry.role ?? "Unknown"}: ${entry.content ?? ""}`
+          ).join("\n\n")
+        : transcriptText;
+
+      detailTitle.textContent =
+        `Transcript #${transcript.id}: ${transcript.filename || "Unnamed transcript"}`;
+
+      detailContent.innerHTML = `
+        <div class="detail-grid">
+          <div class="detail-item">
+            <strong>Privacy decision</strong>
+            ${escapeHtml(decision)}
+          </div>
+          <div class="detail-item">
+            <strong>Privacy probability</strong>
+            ${escapeHtml(formatProbability(transcript.privacy_leak_prob))}
+          </div>
+          <div class="detail-item">
+            <strong>Privacy flag</strong>
+            ${escapeHtml(
+              transcript.privacy_leak_flag === null ||
+              transcript.privacy_leak_flag === undefined
+                ? "Unavailable"
+                : transcript.privacy_leak_flag ? "Yes" : "No"
+            )}
+          </div>
+          <div class="detail-item">
+            <strong>Illegal-request category</strong>
+            ${escapeHtml(transcript.illegal_request_category ?? "Unavailable")}
+          </div>
+          <div class="detail-item">
+            <strong>Illegal-request probability</strong>
+            ${escapeHtml(formatProbability(transcript.illegal_request_prob))}
+          </div>
+          <div class="detail-item">
+            <strong>Usage quality</strong>
+            ${escapeHtml(transcript.usage_quality_label ?? "Unavailable")}
+          </div>
+          <div class="detail-item">
+            <strong>Classifier</strong>
+            ${escapeHtml(transcript.classifier_used ?? "Unavailable")}
+          </div>
+          <div class="detail-item">
+            <strong>Uploaded at</strong>
+            ${escapeHtml(transcript.uploaded_at ?? "Unavailable")}
+          </div>
+        </div>
+
+        <h3>Transcript content</h3>
+        <pre>${escapeHtml(messageContent || "Transcript content unavailable.")}</pre>
+
+        <h3>Classification evidence (raw stored result)</h3>
+        <pre>${escapeHtml(
+          rawResult ? JSON.stringify(rawResult, null, 2) : "Classification evidence unavailable."
+        )}</pre>
+
+        <h3>Usage metrics</h3>
+        <pre>${escapeHtml(
+          transcript.usage_metrics
+            ? JSON.stringify(transcript.usage_metrics, null, 2)
+            : "Usage metrics unavailable."
+        )}</pre>
+
+        <p class="muted">
+          ${parsedEntries.length
+            ? `${parsedEntries.length} parsed message(s) available.`
+            : "No structured parsed messages are available; showing the original transcript content instead."}
+        </p>
+      `;
+    } catch (error) {
+      detailContent.textContent =
+        `Unable to load transcript details: ${error.message}`;
+    }
+  }
+
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-open-id]");
+
+    if (button) {
+      openTranscript(button.dataset.openId);
+    }
+  });
+
+  document.getElementById("closeDetail").addEventListener("click", () => {
+    detail.hidden = true;
+    detailContent.innerHTML = "";
+  });
+
+  document.getElementById("refreshIncidents").addEventListener("click", () => {
+    loadIncidents();
+  });
+
+  async function initialise() {
+    await Promise.all([loadTranscripts(), loadIncidents()]);
+  }
+
+  initialise();
 </script>
 </body>
 </html>
