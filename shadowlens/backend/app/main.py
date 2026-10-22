@@ -30,8 +30,7 @@ def startup():
 
 
 
-@app.post("/api/transcripts")
-async def upload_transcript(file: UploadFile = File(...)):
+async def _process_transcript_upload(file: UploadFile):
     raw = await file.read()
 
     try:
@@ -57,6 +56,35 @@ async def upload_transcript(file: UploadFile = File(...)):
         usage_metrics=metrics,
     )
     return record
+
+
+@app.post("/api/transcripts")
+async def upload_transcript(file: UploadFile = File(...)):
+    return await _process_transcript_upload(file)
+
+
+@app.post("/api/transcripts/bulk")
+async def upload_transcripts_bulk(files: list[UploadFile] = File(...)):
+    if not files:
+        raise HTTPException(400, "Select at least one transcript file")
+
+    uploaded = []
+    errors = []
+    for file in files:
+        try:
+            uploaded.append(await _process_transcript_upload(file))
+        except HTTPException as error:
+            errors.append({
+                "filename": file.filename or "Unnamed file",
+                "status": error.status_code,
+                "message": str(error.detail),
+            })
+
+    return {
+        "uploaded": uploaded,
+        "errors": errors,
+        "total": len(files),
+    }
 
 
 

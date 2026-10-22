@@ -52,6 +52,43 @@ def test_upload_empty_file_rejected(tmp_path, monkeypatch):
     assert resp.status_code == 400
 
 
+def test_bulk_upload_processes_valid_files_and_reports_invalid_files(
+    tmp_path, monkeypatch
+):
+    _fresh_db(tmp_path, monkeypatch)
+
+    fake_result = {
+        "privacy_leak": {"flag": False, "probability": 0.05},
+        "illegal_request": {"category": "none", "probability": 0.02},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "fake",
+    }
+    monkeypatch.setattr(classify_module, "classify_transcript", lambda text: fake_result)
+
+    client = TestClient(app)
+    response = client.post(
+        "/api/transcripts/bulk",
+        files=[
+            ("files", ("first.txt", b"User: hello\nAI: hi", "text/plain")),
+            ("files", ("empty.txt", b"   ", "text/plain")),
+            ("files", ("second.txt", b"User: bye\nAI: goodbye", "text/plain")),
+        ],
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 3
+    assert [item["filename"] for item in body["uploaded"]] == [
+        "first.txt",
+        "second.txt",
+    ]
+    assert body["errors"] == [{
+        "filename": "empty.txt",
+        "status": 400,
+        "message": "File is empty or contained no readable messages",
+    }]
+
+
 def test_database_migration_is_idempotent(tmp_path, monkeypatch):
     _fresh_db(tmp_path, monkeypatch)
 
