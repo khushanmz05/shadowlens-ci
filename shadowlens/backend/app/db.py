@@ -10,6 +10,7 @@ import json
 import datetime
 import os
 
+
 DB_PATH = os.path.join(os.path.dirname(__file__), "..", "shadowlens.db")
 
 
@@ -105,6 +106,12 @@ def init_db():
                 REFERENCES users(id) ON DELETE SET NULL
             """)
 
+        if "usage_metrics" not in columns:
+            conn.execute("""
+                ALTER TABLE transcripts
+                ADD COLUMN usage_metrics TEXT
+            """)
+
         _create_parsed_entries_table(conn)
 
         conn.commit()
@@ -116,6 +123,7 @@ def init_db():
 
 
 
+
 def save_transcript(
     filename: str,
     content: str,
@@ -123,6 +131,7 @@ def save_transcript(
     entries: list | None = None,
     organisation_id: int | None = None,
     uploaded_by_user_id: int | None = None,
+    usage_metrics: dict | None = None,
 ) -> dict:
     conn = get_conn()
     try:
@@ -132,8 +141,9 @@ def save_transcript(
                 (filename, content, uploaded_at, privacy_leak_flag,
                  privacy_leak_prob, illegal_request_category,
                  illegal_request_prob, usage_quality_label, classifier_used,
-                 raw_result, organisation_id, uploaded_by_user_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 raw_result, organisation_id, uploaded_by_user_id,
+                 usage_metrics)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 filename,
@@ -148,6 +158,11 @@ def save_transcript(
                 json.dumps(result),
                 organisation_id,
                 uploaded_by_user_id,
+                (
+                    json.dumps(usage_metrics)
+                    if usage_metrics is not None
+                    else None
+                ),
             ),
         )
         row_id = cur.lastrowid
@@ -163,7 +178,12 @@ def save_transcript(
             )
 
         conn.commit()
-        return {"id": row_id, "filename": filename, **result}
+        return {
+            "id": row_id,
+            "filename": filename,
+            **result,
+            "usage_metrics": usage_metrics,
+        }
     except Exception:
         conn.rollback()
         raise
@@ -178,16 +198,30 @@ def list_transcripts() -> list:
             """
             SELECT id, filename, uploaded_at, privacy_leak_flag,
                    privacy_leak_prob, illegal_request_category,
-                   illegal_request_prob, usage_quality_label, classifier_used
+                   illegal_request_prob, usage_quality_label, classifier_used,
+                   usage_metrics
             FROM transcripts ORDER BY id DESC
             """
         ).fetchall()
+
         cols = [
             "id", "filename", "uploaded_at", "privacy_leak_flag",
             "privacy_leak_prob", "illegal_request_category",
             "illegal_request_prob", "usage_quality_label", "classifier_used",
+            "usage_metrics",
         ]
-        return [dict(zip(cols, row)) for row in rows]
+
+        records = [dict(zip(cols, row)) for row in rows]
+
+        for record in records:
+            stored_metrics = record["usage_metrics"]
+            record["usage_metrics"] = (
+                json.loads(stored_metrics)
+                if stored_metrics is not None
+                else None
+            )
+
+        return records
     finally:
         conn.close()
 
