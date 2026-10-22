@@ -88,6 +88,28 @@ def get_transcript(transcript_id: int):
     return record
 
 
+@app.get("/api/transcripts/{transcript_id}/report.pdf")
+def transcript_report_pdf(transcript_id: int):
+    transcript = db.get_transcript(transcript_id)
+    if transcript is None:
+        raise HTTPException(404, "Transcript not found")
+
+    incidents = [
+        incident for incident in db.list_incidents()
+        if incident.get("id") == transcript_id
+    ]
+    pdf = report_pdf.build_findings_pdf([transcript], incidents)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename=shadowlens-transcript-{transcript_id}.pdf"
+            )
+        },
+    )
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
