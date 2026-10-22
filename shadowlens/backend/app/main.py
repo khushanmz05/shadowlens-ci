@@ -1,5 +1,6 @@
 from pathlib import Path
 from dotenv import load_dotenv
+from . import db, classify, parsers, usage_metrics
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -31,6 +32,7 @@ async def upload_transcript(file: UploadFile = File(...)):
     try:
         content = parsers.parse_transcript(file.filename, raw)
         entries = parsers.parse_transcript_entries(file.filename, raw)
+        metrics = usage_metrics.calculate_usage_metrics(entries)
     except (UnicodeDecodeError, ValueError) as e:
         raise HTTPException(400, str(e))
 
@@ -47,6 +49,7 @@ async def upload_transcript(file: UploadFile = File(...)):
         content=content,
         result=result,
         entries=entries,
+        usage_metrics=metrics,
     )
     return record
 

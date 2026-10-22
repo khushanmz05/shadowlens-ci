@@ -283,3 +283,78 @@ def test_migration_rolls_back_on_failure(tmp_path, monkeypatch):
     assert "organisation_id" not in columns
     assert "uploaded_by_user_id" not in columns
     assert record == ("existing.txt", "keep this")
+
+
+def test_upload_returns_usage_metrics(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+
+    fake_result = {
+        "privacy_leak": {"flag": False, "probability": 0.05},
+        "illegal_request": {"category": "none", "probability": 0.02},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "fake",
+    }
+    monkeypatch.setattr(
+        classify_module,
+        "classify_transcript",
+        lambda text: fake_result,
+    )
+
+    client = TestClient(app)
+    response = client.post(
+        "/api/transcripts",
+        files={
+            "file": (
+                "conversation.txt",
+                b"User: Hello\nAI: Hi there",
+                "text/plain",
+            )
+        },
+    )
+
+    assert response.status_code == 200
+    metrics = response.json()["usage_metrics"]
+    assert metrics["transcript_length"]["value"] == 13
+    assert metrics["human_content_chars"] == 5
+    assert metrics["ai_content_chars"] == 8
+    assert metrics["human_share_percent"] == 38.46
+    assert metrics["ai_share_percent"] == 61.54
+
+
+def test_list_transcripts_includes_saved_usage_metrics(
+    tmp_path, monkeypatch
+):
+    _fresh_db(tmp_path, monkeypatch)
+
+    fake_result = {
+        "privacy_leak": {"flag": False, "probability": 0.05},
+        "illegal_request": {"category": "none", "probability": 0.02},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "fake",
+    }
+    monkeypatch.setattr(
+        classify_module,
+        "classify_transcript",
+        lambda text: fake_result,
+    )
+
+    client = TestClient(app)
+    upload = client.post(
+        "/api/transcripts",
+        files={
+            "file": (
+                "conversation.txt",
+                b"User: Hello\nAI: Hi there",
+                "text/plain",
+            )
+        },
+    )
+    assert upload.status_code == 200
+
+    response = client.get("/api/transcripts")
+
+    assert response.status_code == 200
+    records = response.json()
+    assert len(records) == 1
+    assert records[0]["usage_metrics"]["transcript_length"]["value"] == 13
+    assert records[0]["usage_metrics"]["human_content_chars"] == 5

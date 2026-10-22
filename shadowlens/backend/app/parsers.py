@@ -8,8 +8,9 @@ continues returning plain text for the classifiers.
 import json
 
 
+
 def parse_chatgpt_entries(raw_json: str) -> list:
-    """Extract ordered messages from a ChatGPT export."""
+    """Extract ordered messages and tool-call metadata from a ChatGPT export."""
     data = json.loads(raw_json)
     conversations = data if isinstance(data, list) else [data]
     entries = []
@@ -23,7 +24,7 @@ def parse_chatgpt_entries(raw_json: str) -> list:
             (
                 node_id
                 for node_id, node in mapping.items()
-                if node.get("parent") is None
+                if isinstance(node, dict) and node.get("parent") is None
             ),
             None,
         )
@@ -42,24 +43,54 @@ def parse_chatgpt_entries(raw_json: str) -> list:
             message = node.get("message")
             if message:
                 author = message.get("author", {}).get("role", "unknown")
-                parts = message.get("content", {}).get("parts", [])
+                metadata = message.get("metadata") or {}
+                recipient = message.get("recipient")
+                content_obj = message.get("content") or {}
+                parts = content_obj.get("parts", [])
                 content = " ".join(
                     part for part in parts if isinstance(part, str)
                 ).strip()
 
-                if content:
-                    if author == "user":
-                        role = "User"
-                    elif author == "assistant":
-                        role = "AI"
-                    else:
-                        role = author
-                    entries.append({"role": role, "content": content})
+                if author == "user":
+                    role = "User"
+                elif author == "assistant":
+                    role = "AI"
+                else:
+                    role = author
+
+                # A recipient such as "python" or "browser" is a
+                # structural signal; ordinary text mentions do not count.
+                is_tool_call = (
+                    author == "assistant"
+                    and isinstance(recipient, str)
+                    and recipient.startswith(("python", "browser", "tool."))
+                )
+
+                if content or is_tool_call or author not in ("user", "assistant"):
+                    entry = {
+                        "role": role,
+                        "content": content,
+                        "tool_call_data_available": True,
+                        "tool_call": is_tool_call,
+                    }
+
+                    if is_tool_call:
+                        entry["tool_call"] = True
+                        entry["tool_name"] = recipient
+
+                        # This is a conservative rule, not a universal
+                        # definition of external tools.
+                        entry["external_tool_call"] = recipient.startswith(
+                            ("browser", "tool.")
+                        )
+
+                    entries.append(entry)
 
             children = node.get("children", [])
             node_id = children[0] if children else None
 
     return entries
+
 
 
 
