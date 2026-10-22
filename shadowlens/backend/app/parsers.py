@@ -62,8 +62,9 @@ def parse_chatgpt_entries(raw_json: str) -> list:
     return entries
 
 
+
 def _plain_text_entries(text: str) -> list:
-    """Extract labelled User/AI lines, or preserve unlabelled text."""
+    """Extract labelled User/AI messages, preserving unlabelled text."""
     entries = []
 
     for line in text.splitlines():
@@ -76,16 +77,23 @@ def _plain_text_entries(text: str) -> list:
         elif line.startswith("AI:"):
             entries.append({"role": "AI", "content": line[3:].strip()})
         else:
-            return [{"role": "unknown", "content": text.strip()}]
+            return (
+                [{"role": "unknown", "content": text.strip()}]
+                if text.strip()
+                else []
+            )
 
-    return [entry for entry in entries if entry["content"]] or (
-        [{"role": "unknown", "content": text.strip()}] if text.strip() else []
+    return entries or (
+        [{"role": "unknown", "content": text.strip()}]
+        if text.strip()
+        else []
     )
+
 
 
 def parse_transcript_entries(filename: str, raw_bytes: bytes) -> list:
     """Return structured messages for storage."""
-    text = raw_bytes.decode("utf-8")
+    text = raw_bytes.decode("utf-8-sig")
 
     if filename.lower().endswith(".json"):
         try:
@@ -109,7 +117,7 @@ def parse_chatgpt_export(raw_json: str) -> str:
 
 def parse_transcript(filename: str, raw_bytes: bytes) -> str:
     """Return plain text for the existing classifier."""
-    text = raw_bytes.decode("utf-8")
+    text = raw_bytes.decode("utf-8-sig")
 
     if not filename.lower().endswith(".json"):
         return text
