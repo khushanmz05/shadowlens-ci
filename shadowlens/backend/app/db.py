@@ -244,6 +244,46 @@ def list_parsed_entries(transcript_id: int) -> list:
         conn.close()
 
 
+def backfill_usage_metrics(calculator, parser) -> None:
+    """Rebuild metrics and parsed entries for records created before metrics existed."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT id, filename, content FROM transcripts"
+        ).fetchall()
+        for transcript_id, filename, content in rows:
+            entries = list_parsed_entries(transcript_id)
+            if not entries or all(
+                entry.get("role", "").lower() == "unknown"
+                for entry in entries
+            ):
+                entries = parser(
+                    filename or "transcript.txt",
+                    (content or "").encode("utf-8"),
+                )
+                conn.execute(
+                    "DELETE FROM parsed_entries WHERE transcript_id = ?",
+                    (transcript_id,),
+                )
+                for index, entry in enumerate(entries, start=1):
+                    conn.execute(
+                        """
+                        INSERT INTO parsed_entries
+                            (transcript_id, sequence_number, role, content)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (transcript_id, index, entry["role"], entry["content"]),
+                    )
+            metrics = calculator(entries)
+            conn.execute(
+                "UPDATE transcripts SET usage_metrics = ? WHERE id = ?",
+                (json.dumps(metrics), transcript_id),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def list_incidents() -> list:
     """Return transcripts with a privacy or illegal-request incident."""
     conn = get_conn()
@@ -253,7 +293,7 @@ def list_incidents() -> list:
             SELECT id, filename, uploaded_at, privacy_leak_flag,
                    privacy_leak_prob, illegal_request_category,
                    illegal_request_prob, usage_quality_label,
-                   classifier_used
+                   classifier_used, usage_metrics
             FROM transcripts
             WHERE privacy_leak_flag = 1
                OR (
@@ -278,8 +318,16 @@ def list_incidents() -> list:
             "illegal_request_prob",
             "usage_quality_label",
             "classifier_used",
+            "usage_metrics",
         ]
-        return [dict(zip(columns, row)) for row in rows]
+        records = [dict(zip(columns, row)) for row in rows]
+        for record in records:
+            record["usage_metrics"] = (
+                json.loads(record["usage_metrics"])
+                if record["usage_metrics"] is not None
+                else None
+            )
+        return records
     finally:
         conn.close()
 

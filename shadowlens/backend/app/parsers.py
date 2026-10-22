@@ -6,6 +6,7 @@ Structured entries are stored separately, while parse_transcript()
 continues returning plain text for the classifiers.
 """
 import json
+import re
 
 
 
@@ -95,30 +96,38 @@ def parse_chatgpt_entries(raw_json: str) -> list:
 
 
 def _plain_text_entries(text: str) -> list:
-    """Extract labelled User/AI messages, preserving unlabelled text."""
+    """Extract labelled User/AI messages, including markdown role labels."""
+    text = text.lstrip("\ufeff")
     entries = []
-
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            continue
-
-        if line.startswith("User:"):
-            entries.append({"role": "User", "content": line[5:].strip()})
-        elif line.startswith("AI:"):
-            entries.append({"role": "AI", "content": line[3:].strip()})
-        else:
-            return (
-                [{"role": "unknown", "content": text.strip()}]
-                if text.strip()
-                else []
-            )
-
-    return entries or (
-        [{"role": "unknown", "content": text.strip()}]
-        if text.strip()
-        else []
+    current_role = None
+    current_lines = []
+    saw_role = False
+    role_pattern = re.compile(
+        r"^\s*\**\s*(User|Human|AI|Assistant)\s*:\s*\**\s*(.*)$",
+        re.IGNORECASE,
     )
+
+    def flush() -> None:
+        if current_role is not None:
+            content = "\n".join(current_lines).strip()
+            if content:
+                entries.append({"role": current_role, "content": content})
+
+    for raw_line in text.splitlines():
+        match = role_pattern.match(raw_line)
+        if match:
+            flush()
+            label, first_content = match.groups()
+            current_role = "User" if label.lower() in ("user", "human") else "AI"
+            current_lines = [first_content] if first_content else []
+            saw_role = True
+        elif current_role is not None:
+            current_lines.append(raw_line)
+        elif raw_line.strip():
+            return [{"role": "unknown", "content": text.strip()}]
+
+    flush()
+    return entries or ([{"role": "unknown", "content": text.strip()}] if text.strip() and not saw_role else [])
 
 
 

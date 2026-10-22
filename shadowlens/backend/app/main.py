@@ -22,6 +22,10 @@ app.add_middleware(
 @app.on_event("startup")
 def startup():
     db.init_db()
+    db.backfill_usage_metrics(
+        usage_metrics.calculate_usage_metrics,
+        parsers.parse_transcript_entries,
+    )
 
 
 
