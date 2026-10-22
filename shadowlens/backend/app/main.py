@@ -5,9 +5,10 @@ from . import db, classify, parsers, usage_metrics
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db, classify, parsers
+from . import db, classify, parsers, report_pdf
 
 app = FastAPI(title="ShadowLens API")
 
@@ -66,6 +67,18 @@ def list_transcripts():
 @app.get("/api/incidents")
 def list_incidents():
     return db.list_incidents()
+
+
+@app.get("/api/reports/findings.pdf")
+def findings_report_pdf():
+    transcripts = db.list_transcripts()
+    incidents = db.list_incidents()
+    pdf = report_pdf.build_findings_pdf(transcripts, incidents)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": "attachment; filename=shadowlens-findings-report.pdf"},
+    )
 
 @app.get("/api/transcripts/{transcript_id}")
 def get_transcript(transcript_id: int):
