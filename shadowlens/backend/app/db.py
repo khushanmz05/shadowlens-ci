@@ -242,3 +242,85 @@ def list_parsed_entries(transcript_id: int) -> list:
         return [dict(zip(cols, row)) for row in rows]
     finally:
         conn.close()
+
+
+def list_incidents() -> list:
+    """Return transcripts with a privacy or illegal-request incident."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT id, filename, uploaded_at, privacy_leak_flag,
+                   privacy_leak_prob, illegal_request_category,
+                   illegal_request_prob, usage_quality_label,
+                   classifier_used
+            FROM transcripts
+            WHERE privacy_leak_flag = 1
+               OR (
+                   illegal_request_category IS NOT NULL
+                   AND illegal_request_category != 'none'
+               )
+               OR (
+                   privacy_leak_prob IS NOT NULL
+                   AND privacy_leak_prob >= 0.15
+               )
+            ORDER BY id DESC
+            """
+        ).fetchall()
+
+        columns = [
+            "id",
+            "filename",
+            "uploaded_at",
+            "privacy_leak_flag",
+            "privacy_leak_prob",
+            "illegal_request_category",
+            "illegal_request_prob",
+            "usage_quality_label",
+            "classifier_used",
+        ]
+        return [dict(zip(columns, row)) for row in rows]
+    finally:
+        conn.close()
+
+
+def get_transcript(transcript_id: int) -> dict | None:
+    """Return a transcript and its stored classification evidence."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            """
+            SELECT id, filename, content, uploaded_at,
+                   privacy_leak_flag, privacy_leak_prob,
+                   illegal_request_category, illegal_request_prob,
+                   usage_quality_label, classifier_used,
+                   raw_result, usage_metrics
+            FROM transcripts
+            WHERE id = ?
+            """,
+            (transcript_id,),
+        ).fetchone()
+
+        if row is None:
+            return None
+
+        columns = [
+            "id", "filename", "content", "uploaded_at",
+            "privacy_leak_flag", "privacy_leak_prob",
+            "illegal_request_category", "illegal_request_prob",
+            "usage_quality_label", "classifier_used",
+            "raw_result", "usage_metrics",
+        ]
+        record = dict(zip(columns, row))
+        record["raw_result"] = (
+            json.loads(record["raw_result"])
+            if record["raw_result"] else None
+        )
+        record["usage_metrics"] = (
+            json.loads(record["usage_metrics"])
+            if record["usage_metrics"] else None
+        )
+        record["parsed_entries"] = list_parsed_entries(transcript_id)
+        return record
+    finally:
+        conn.close()

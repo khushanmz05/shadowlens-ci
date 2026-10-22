@@ -59,6 +59,17 @@ async def upload_transcript(file: UploadFile = File(...)):
 def list_transcripts():
     return db.list_transcripts()
 
+@app.get("/api/incidents")
+def list_incidents():
+    return db.list_incidents()
+
+@app.get("/api/transcripts/{transcript_id}")
+def get_transcript(transcript_id: int):
+    record = db.get_transcript(transcript_id)
+    if record is None:
+        raise HTTPException(404, "Transcript not found")
+    return record
+
 
 @app.get("/api/health")
 def health():
