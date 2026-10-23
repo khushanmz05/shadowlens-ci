@@ -1,20 +1,25 @@
 # ShadowLens
 
-An AI-usage audit platform. An admin uploads AI conversation transcripts; the
-system classifies each one for private-data leakage, illegal/policy-violating
-requests, and overall usage quality.
+ShadowLens is an AI-usage audit platform for reviewing conversation
+transcripts. It classifies transcripts for privacy leakage, illegal or
+policy-violating requests, and usage quality, then presents the results in a
+professional admin dashboard.
 
-## Run it locally (Windows / PowerShell)
+The project currently contains a FastAPI backend, a React/Vite frontend, and a
+Docker Compose setup that runs the services separately.
+
+## Run locally without Docker (Windows / PowerShell)
 
 Open **PowerShell** (Start menu → type "PowerShell"). If `python` isn't
 recognized, install it from [python.org](https://www.python.org/downloads/)
 and make sure "Add python.exe to PATH" is checked during install.
 
+Run the commands from the repository root. If the project virtual environment
+does not exist yet:
+
 ```powershell
-# 1. Backend
-cd backend
-python -m venv venv
-venv\Scripts\Activate.ps1
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
 If that activation line errors with "running scripts is disabled on this
@@ -24,57 +29,148 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
 ```powershell
-pip install -r requirements.txt
+pip install -r backend\requirements.txt
 
-Copy-Item ..\.env.example .env
-notepad .env    # paste your OpenRouter key after OPENROUTER_API_KEY=, save, close
+Copy-Item .env.example .env
+notepad .env    # add OPENROUTER_API_KEY if classification is enabled
 
-uvicorn app.main:app --reload --port 8000
+python -m uvicorn backend.app.main:app --reload --port 8000
 ```
 
-Leave that window running. Open a **second** PowerShell window for the frontend:
+Leave the backend running. In a second PowerShell window:
 
 ```powershell
 cd frontend
-python -m http.server 5500
-# open http://localhost:5500 in your browser
+npm install
+npm run dev
+# open http://localhost:5173 in your browser
 ```
 
-`.env` is loaded automatically by `python-dotenv` (see `app/main.py`) --
-no `export`/`set` of environment variables needed.
+The Vite development server proxies `/api` requests to the backend on port
+8000. `.env` is loaded automatically by `python-dotenv`.
 
 ### macOS / Linux (if you ever switch machines)
 
 ```bash
-cd backend
+cd shadowlens
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
-cp ../.env.example .env   # then edit .env and paste your OpenRouter key
-uvicorn app.main:app --reload --port 8000
+pip install -r backend/requirements.txt
+cp .env.example .env   # then edit .env and paste your OpenRouter key
+python -m uvicorn backend.app.main:app --reload --port 8000
 ```
 ```bash
 cd frontend
-python3 -m http.server 5500
+npm install
+npm run dev
 ```
 
-Drop a `.txt` transcript onto the page. It uploads to the backend, gets
-classified, and shows up in the table.
+## Current frontend capabilities
 
-## What's already here vs. what's next
+- Overview dashboard with real transcript, privacy, classification, and clear-rate data
+- Searchable transcript list with privacy and usage-quality labels
+- Transcript detail inspection with classifier findings and usage metrics
+- Character-based metrics such as transcript length, human/AI content, and share ratios
+- Honest unavailable states for metrics that the backend does not provide
+- Flagged incidents feed and findings report
+- PDF export for the findings report and individual transcripts
+- Single-file and bulk transcript upload
+- Responsive navigation with Overview, Transcripts, Incidents, and Findings report sections
+- Resources section reserved for About, GDPR/privacy, and Settings features
 
-**Already working:**
-- FastAPI backend with `/api/transcripts` (upload + list) and SQLite storage
-- Classification module with two paths: Jev (primary) and a generative-LLM
-  judge (fallback + comparison baseline) -- see `backend/app/classify.py`
-- A bare-bones frontend to upload a file and see results in a table
+Metrics such as token usage, estimated cost, tool calls, and external tool calls
+are shown as unavailable when the backend has not supplied values. The
+frontend does not invent or hardcode those values.
 
-**Not yet verified / next steps:**
-- The exact Jev request shape in `classify_with_jev()` is a first draft --
-  confirm it against OpenRouter's current Jev listing before trusting the
-  output (see the comment at the top of `classify.py`)
-- No real auth yet -- add before this touches real transcripts
-- No Postgres yet -- `db.py` is SQLite on purpose, to keep week 1 simple
+## Run backend and frontend separately with Docker
+
+Docker Compose starts two independent services:
+
+- Backend API: `http://localhost:8000`
+- Frontend: `http://localhost:5173`
+
+From the repository root, create a root `.env` file from `.env.example` and
+add your `OPENROUTER_API_KEY` if classification is enabled:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+Build and start both services:
+
+```powershell
+docker compose up --build
+```
+
+The frontend is served by Nginx. Requests to `/api` are proxied to the
+backend container, so the browser only needs the frontend URL. The backend
+database is stored in the `backend-data` Docker volume.
+
+Useful commands:
+
+```powershell
+# Start in the background
+docker compose up --build -d
+
+# Follow logs for one service
+docker compose logs -f backend
+docker compose logs -f frontend
+
+# Stop the services
+docker compose down
+
+# Stop services and remove the persisted database volume
+docker compose down -v
+```
+
+To build or run one service independently:
+
+```powershell
+docker compose build backend
+docker compose up backend
+
+docker compose build frontend
+docker compose up frontend
+```
+
+## API endpoints
+
+- `GET /api/health` — backend health check
+- `GET /api/transcripts` — list analysed transcripts
+- `GET /api/transcripts/{id}` — inspect one transcript
+- `POST /api/transcripts` — upload one transcript
+- `POST /api/transcripts/bulk` — upload multiple transcripts
+- `GET /api/incidents` — list flagged incidents
+- `GET /api/transcripts/{id}/report.pdf` — download one transcript report
+- `GET /api/reports/findings.pdf` — download the findings report
+
+The interactive API documentation is available at
+`http://localhost:8000/docs` when the backend is running.
+
+## Project status
+
+Implemented work includes the FastAPI classification backend, SQLite storage,
+usage-metrics calculation, single and bulk uploads, transcript inspection,
+incident and findings views, PDF reports, and separate Docker services.
+
+Authentication and role permissions are not implemented yet. SQLite remains the
+current storage backend for the project demonstration.
+
+## Verification
+
+Frontend build:
+
+```powershell
+cd frontend
+npm run build
+```
+
+Backend tests:
+
+```powershell
+pytest
+```
 
 See `docs/backlog.md` for the full breakdown into epics/issues, and
 `docs/architecture.md` for the system diagram.
