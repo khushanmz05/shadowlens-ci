@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, BarChart3, CheckCircle2, Download, FileText, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-const API = 'http://localhost:8000/api'
+const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 type Transcript = { id: string | number; filename: string; privacy_leak_flag?: boolean; privacy_leak_prob?: number; illegal_request_category?: string; illegal_request_prob?: number; usage_quality_label?: string }
 type Finding = Transcript & { incidentMatch: boolean }
 
