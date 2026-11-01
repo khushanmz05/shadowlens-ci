@@ -1,6 +1,7 @@
 from pathlib import Path
+from typing import Literal
 from dotenv import load_dotenv
-from . import db, classify, parsers, usage_metrics
+from . import db, classify, parsers, usage_metrics, trends
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -95,6 +96,19 @@ def list_transcripts():
 @app.get("/api/incidents")
 def list_incidents():
     return db.list_incidents()
+
+
+@app.get("/api/trends/usage-quality")
+def usage_quality_trends(
+    bucket: Literal["day", "week", "month"] = "month",
+    group_by: Literal["none", "team", "organisation", "user"] = "none",
+):
+    """Usage-quality trends over time, optionally broken down by team or user."""
+    return trends.compute_usage_quality_trends(
+        db.list_usage_trend_records(),
+        bucket=bucket,
+        group_by=group_by,
+    )
 
 
 @app.get("/api/reports/findings.pdf")
