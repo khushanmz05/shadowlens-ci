@@ -8,7 +8,7 @@ epic, and add it to a GitHub Project board with columns `Backlog / In Progress
 - [x] Upload endpoint (`POST /api/transcripts`) — done in scaffold
 - [ ] Parser for ChatGPT JSON export format (currently only handles plain text)
 - [ ] Bulk upload (multiple files at once)
-- [ ] Basic file validation (size limits, format detection)
+- [x] Basic file validation (size limits, format detection)
 
 ## Epic 2 — Classification Engine (the core POC)
 - [x] OpenRouter integration + LLM-judge fallback — done in scaffold

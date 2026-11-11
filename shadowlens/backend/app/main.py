@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
-from . import db, classify, parsers, usage_metrics, trends, filters
+from . import db, classify, parsers, usage_metrics, trends, filters, validation
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
@@ -32,7 +32,14 @@ def startup():
 
 
 async def _process_transcript_upload(file: UploadFile):
-    raw = await file.read()
+    # Read at most one byte past the limit: enough to detect an oversized file
+    # without loading all of it into memory.
+    raw = await file.read(validation.MAX_FILE_BYTES + 1)
+
+    try:
+        validation.validate_upload(file.filename, raw, size=file.size)
+    except validation.UploadValidationError as e:
+        raise HTTPException(e.status, e.message)
 
     try:
         content = parsers.parse_transcript(file.filename, raw)
@@ -68,6 +75,10 @@ async def upload_transcript(file: UploadFile = File(...)):
 async def upload_transcripts_bulk(files: list[UploadFile] = File(...)):
     if not files:
         raise HTTPException(400, "Select at least one transcript file")
+    try:
+        validation.check_file_count(len(files))
+    except validation.UploadValidationError as e:
+        raise HTTPException(e.status, e.message)
 
     uploaded = []
     errors = []
@@ -106,6 +117,12 @@ def _filtered(records, from_: str | None, to: str | None, severity, team, catego
         )
     except ValueError as error:
         raise HTTPException(422, str(error))
+
+
+@app.get("/api/upload-limits")
+def upload_limits():
+    """Limits the upload form shows and pre-checks before sending files."""
+    return validation.limits()
 
 
 @app.get("/api/transcripts")
