@@ -34,7 +34,7 @@ epic, and add it to a GitHub Project board with columns `Backlog / In Progress
 ## Epic 5 — Governance & Ethics
 - [ ] Data retention policy for uploaded transcripts (how long, who can access)
 - [ ] Access control: admin vs. manager roles
-- [ ] Short write-up: legal/consent basis for reviewing employee AI transcripts
+- [x] Short write-up: legal/consent basis for reviewing employee AI transcripts
       (useful both for your final report and for anticipating tutor questions)
 
 ## Suggested order for the first few weeks

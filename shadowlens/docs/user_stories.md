@@ -84,7 +84,9 @@ Only UTF-8 `.txt` and valid `.json` files up to the configured size are accepted
 ### US-13 — Legal and consent requirements
 **As an organisation, I want a documented legal and consent basis for reviewing employee AI conversations so that the system can be used responsibly.**
 
-**Status:** Planned
+See `docs/legal_consent.md`: legitimate interest rather than consent, mandatory DPIA, prior information of employees and the CSE, human review of every finding, EU AI Act high-risk status, and the product requirements that follow from them.
+
+**Status:** Documented
 
 ---
 
