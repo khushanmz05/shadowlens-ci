@@ -335,6 +335,42 @@ def list_incidents() -> list:
         conn.close()
 
 
+def list_usage_trend_records() -> list:
+    """Return stored quality labels with their upload time, team and uploader.
+
+    Team and uploader columns stay `None` for transcripts that are not linked
+    to an organisation or user yet; the trend layer reports those breakdowns
+    as unavailable instead of guessing.
+    """
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT t.id, t.uploaded_at, t.usage_quality_label,
+                   t.organisation_id, o.name,
+                   t.uploaded_by_user_id, u.display_name, u.email
+            FROM transcripts AS t
+            LEFT JOIN organisations AS o ON o.id = t.organisation_id
+            LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            ORDER BY t.uploaded_at, t.id
+            """
+        ).fetchall()
+
+        columns = [
+            "id",
+            "uploaded_at",
+            "usage_quality_label",
+            "organisation_id",
+            "organisation_name",
+            "uploaded_by_user_id",
+            "user_display_name",
+            "user_email",
+        ]
+        return [dict(zip(columns, row)) for row in rows]
+    finally:
+        conn.close()
+
+
 def get_transcript(transcript_id: int) -> dict | None:
     """Return a transcript and its stored classification evidence."""
     conn = get_conn()
