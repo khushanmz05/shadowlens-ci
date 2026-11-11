@@ -191,4 +191,6 @@ pytest
 ```
 
 See `docs/backlog.md` for the full breakdown into epics/issues, and
-`docs/architecture.md` for the system diagram.
+`docs/architecture.md` for the system diagram. `docs/legal_consent.md` covers
+the legal and consent basis (GDPR, EU AI Act, French labour law) for reviewing
+employee AI transcripts.
