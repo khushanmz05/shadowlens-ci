@@ -199,11 +199,14 @@ def list_transcripts() -> list:
     try:
         rows = conn.execute(
             """
-            SELECT id, filename, uploaded_at, privacy_leak_flag,
-                   privacy_leak_prob, illegal_request_category,
-                   illegal_request_prob, usage_quality_label, classifier_used,
-                   usage_metrics
-            FROM transcripts ORDER BY id DESC
+            SELECT t.id, t.filename, t.uploaded_at, t.privacy_leak_flag,
+                   t.privacy_leak_prob, t.illegal_request_category,
+                   t.illegal_request_prob, t.usage_quality_label,
+                   t.classifier_used, t.usage_metrics,
+                   t.organisation_id, o.name
+            FROM transcripts AS t
+            LEFT JOIN organisations AS o ON o.id = t.organisation_id
+            ORDER BY t.id DESC
             """
         ).fetchall()
 
@@ -211,7 +214,7 @@ def list_transcripts() -> list:
             "id", "filename", "uploaded_at", "privacy_leak_flag",
             "privacy_leak_prob", "illegal_request_category",
             "illegal_request_prob", "usage_quality_label", "classifier_used",
-            "usage_metrics",
+            "usage_metrics", "organisation_id", "organisation_name",
         ]
 
         records = [dict(zip(cols, row)) for row in rows]
@@ -293,21 +296,23 @@ def list_incidents() -> list:
     try:
         rows = conn.execute(
             """
-            SELECT id, filename, uploaded_at, privacy_leak_flag,
-                   privacy_leak_prob, illegal_request_category,
-                   illegal_request_prob, usage_quality_label,
-                   classifier_used, usage_metrics
-            FROM transcripts
-            WHERE privacy_leak_flag = 1
+            SELECT t.id, t.filename, t.uploaded_at, t.privacy_leak_flag,
+                   t.privacy_leak_prob, t.illegal_request_category,
+                   t.illegal_request_prob, t.usage_quality_label,
+                   t.classifier_used, t.usage_metrics,
+                   t.organisation_id, o.name
+            FROM transcripts AS t
+            LEFT JOIN organisations AS o ON o.id = t.organisation_id
+            WHERE t.privacy_leak_flag = 1
                OR (
-                   illegal_request_category IS NOT NULL
-                   AND illegal_request_category != 'none'
+                   t.illegal_request_category IS NOT NULL
+                   AND t.illegal_request_category != 'none'
                )
                OR (
-                   privacy_leak_prob IS NOT NULL
-                   AND privacy_leak_prob >= 0.15
+                   t.privacy_leak_prob IS NOT NULL
+                   AND t.privacy_leak_prob >= 0.15
                )
-            ORDER BY id DESC
+            ORDER BY t.id DESC
             """
         ).fetchall()
 
@@ -322,6 +327,8 @@ def list_incidents() -> list:
             "usage_quality_label",
             "classifier_used",
             "usage_metrics",
+            "organisation_id",
+            "organisation_name",
         ]
         records = [dict(zip(columns, row)) for row in rows]
         for record in records:
@@ -367,6 +374,18 @@ def list_usage_trend_records() -> list:
             "user_email",
         ]
         return [dict(zip(columns, row)) for row in rows]
+    finally:
+        conn.close()
+
+
+def list_organisations() -> list:
+    """Return all organisations, oldest first, for filter dropdowns."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            "SELECT id, name FROM organisations ORDER BY name, id"
+        ).fetchall()
+        return [dict(zip(("id", "name"), row)) for row in rows]
     finally:
         conn.close()
 

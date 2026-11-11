@@ -78,3 +78,17 @@
 **As an organisation, I want a documented legal and consent basis for reviewing employee AI conversations so that the system can be used responsibly.**
 
 **Status:** Planned
+
+---
+
+## 5. Dashboard Filtering
+
+### US-14 — Filter transcripts and incidents
+**As an admin, I want to filter the transcripts and incidents views by date range, team, severity, and category so that I can focus review on the records that matter.**
+
+**Status:** Implemented
+
+### US-15 — Recognise unassigned records
+**As an admin, I want team filters to degrade gracefully while transcripts are not yet linked to teams, so that the filter is never misleading before authentication exists.**
+
+**Status:** Implemented

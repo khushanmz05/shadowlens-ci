@@ -82,3 +82,16 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 .trend-footnote{display:flex;gap:7px;align-items:flex-start;color:var(--muted);font-size:10px;line-height:1.6;margin-top:6px}
 .trend-footnote svg{flex:0 0 auto;margin-top:2px}
 @media(max-width:850px){.trend-chart{gap:8px}.trend-column{flex-basis:56px;min-width:56px}}
+
+/* --- Transcript & incident filters (issue #13) --- */
+.filter-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin:22px 0 14px}
+.filter-title{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:750;color:var(--ink);letter-spacing:.02em;margin-right:2px}
+.filter-field{display:inline-flex;align-items:center;gap:7px;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:0 10px}
+.filter-field span{font-size:9px;font-weight:750;color:var(--muted);letter-spacing:.07em;text-transform:uppercase}
+.filter-field input{border:0;background:none;outline:0;padding:8px 0;font-size:11px;color:var(--ink);font-family:inherit;width:118px}
+.filter-field select{border:0;background:none;outline:0;padding:8px 0;font-size:11px;color:var(--ink);font-family:inherit;max-width:160px}
+.filter-clear{border:0;background:none;color:var(--blue);font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:6px 8px;border-radius:7px}
+.filter-clear:hover{background:#f1f5fb}
+.filter-hint{font-size:10px;color:var(--muted);line-height:1.5}
+.empty-clear{margin-top:14px}
+@media(max-width:850px){.filter-bar{align-items:stretch;flex-direction:column}.filter-clear{margin-left:0}}

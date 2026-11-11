@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BrowserRouter, NavLink, Route, Routes, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, ChevronRight, Download, FileBarChart, FileText, Info, LayoutDashboard, Search, Settings, Shield, ShieldAlert, ShieldCheck, TrendingUp, Upload, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BarChart3, CheckCircle2, ChevronRight, Download, FileBarChart, FileText, Info, LayoutDashboard, Search, Settings, Shield, ShieldAlert, ShieldCheck, SlidersHorizontal, TrendingUp, Upload, X } from 'lucide-react'
 import './App.css'
 import FindingsReport from './pages/FindingsReport'
 import UsageTrends from './pages/UsageTrends'
+import FilterBar, { EMPTY_FILTERS, buildQuery, countActive, type Filters, type Organisation } from './components/FilterBar'
 
 const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 type Transcript = { id: string | number; filename: string; uploaded_at?: string; privacy_leak_flag?: boolean; privacy_leak_prob?: number; illegal_request_category?: string; illegal_request_prob?: number; usage_quality_label?: string; usage_metrics?: Metrics }
@@ -31,9 +32,59 @@ function Overview() {
 
 function TranscriptTable({ items }: { items: Transcript[] }) { const navigate = useNavigate(); return <div className="table-card">{items.length === 0 ? <div className="empty-state compact"><FileText size={24}/><strong>No transcripts yet</strong><p>Upload a .txt or .json conversation to begin analysis.</p></div> : <table><thead><tr><th>Transcript</th><th>Privacy</th><th>Usage quality</th><th>Metrics</th><th>Uploaded</th><th></th></tr></thead><tbody>{items.map(item => <tr key={item.id} onClick={() => navigate(`/transcripts/${item.id}`)}><td><div className="file-cell"><span className="file-icon"><FileText size={16}/></span><div><strong>{item.filename}</strong><small>ID {item.id}</small></div></div></td><td><span className={`pill ${item.privacy_leak_flag ? 'danger' : 'safe'}`}>{item.privacy_leak_flag ? 'Flagged' : 'Clear'}</span></td><td>{item.usage_quality_label || <span className="muted">Unavailable</span>}</td><td><span className="metric-summary">{numericMetric(item.usage_metrics?.transcript_length) == null ? 'Unavailable' : `${numericMetric(item.usage_metrics?.transcript_length)!.toLocaleString()} chars`}</span><small className="metric-share">{item.usage_metrics?.human_share_percent == null ? 'Share unavailable' : `${item.usage_metrics.human_share_percent}% human · ${item.usage_metrics.ai_share_percent ?? '—'}% AI`}</small></td><td className="muted">{item.uploaded_at ? new Date(item.uploaded_at).toLocaleDateString() : '—'}</td><td><ChevronRight size={16} className="muted"/></td></tr>)}</tbody></table>}</div> }
 
-function Transcripts() { const [items, setItems] = useState<Transcript[]>([]); const [query, setQuery] = useState(''); const [error, setError] = useState(''); useEffect(() => { get<Transcript[]>('/transcripts').then(setItems).catch(e => setError(e.message)) }, []); const filtered = useMemo(() => items.filter(x => x.filename.toLowerCase().includes(query.toLowerCase())), [items, query]); return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">ANALYSIS LIBRARY</span><h2>Transcripts</h2><p>Search and inspect every analyzed conversation.</p></div><NavLink className="upload-button" to="/upload"><Upload size={16}/>Upload</NavLink></div><div className="toolbar"><div className="search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search filenames..."/>{query && <button onClick={() => setQuery('')}><X size={15}/></button>}</div><span className="result-count">{filtered.length} records</span></div>{error ? <ErrorState message={error}/> : <TranscriptTable items={filtered}/>}</section> }
+/** Fetch a list endpoint, re-requesting whenever the active filters change. */
+function useFilteredRecords(path: string, filters: Filters) {
+  const [items, setItems] = useState<Transcript[]>([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const query = buildQuery(filters)
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    fetch(`${API}${path}${query ? `?${query}` : ''}`)
+      .then(async response => {
+        if (!response.ok) {
+          const payload = await response.json().catch(() => null)
+          const detail = payload?.detail
+          const message = typeof detail === 'string'
+            ? detail
+            : Array.isArray(detail)
+              ? detail.map(entry => entry?.msg).filter(Boolean).join('; ')
+              : null
+          throw new Error(message || `Request failed (${response.status})`)
+        }
+        return response.json()
+      })
+      .then((payload: Transcript[]) => { if (!cancelled) { setItems(payload); setError('') } })
+      .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : 'Request failed') })
+      .finally(() => { if (!cancelled) setLoading(false) })
+    return () => { cancelled = true }
+  }, [path, query])
+  return { items, error, loading }
+}
 
-function Incidents() { const [items, setItems] = useState<Transcript[]>([]); const [error, setError] = useState(''); useEffect(() => { get<Transcript[]>('/incidents').then(setItems).catch(e => setError(e.message)) }, []); return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">RISK MONITORING</span><h2>Incidents</h2><p>Transcripts requiring attention based on classifier findings.</p></div></div>{error ? <ErrorState message={error}/> : items.length ? <TranscriptTable items={items}/> : <div className="empty-state"><CheckCircle2 size={30}/><strong>No incidents detected</strong><p>Your analyzed transcripts currently have no reported incidents.</p></div>}</section> }
+function FilteredEmptyState({ onClear }: { onClear: () => void }) {
+  return <div className="empty-state compact"><SlidersHorizontal size={24}/><strong>No records match these filters</strong><p>Try widening the date range or clearing a filter.</p><button type="button" className="text-link empty-clear" onClick={onClear}>Clear filters <X size={13}/></button></div>
+}
+
+function Transcripts() {
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [organisations, setOrganisations] = useState<Organisation[]>([])
+  const [query, setQuery] = useState('')
+  const { items, error, loading } = useFilteredRecords('/transcripts', filters)
+  useEffect(() => { get<Organisation[]>('/organisations').then(setOrganisations).catch(() => setOrganisations([])) }, [])
+  const filtered = useMemo(() => items.filter(x => x.filename.toLowerCase().includes(query.toLowerCase())), [items, query])
+  const anyFilter = countActive(filters) > 0
+  return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">ANALYSIS LIBRARY</span><h2>Transcripts</h2><p>Search and inspect every analyzed conversation.</p></div><NavLink className="upload-button" to="/upload"><Upload size={16}/>Upload</NavLink></div><FilterBar filters={filters} onChange={setFilters} organisations={organisations}/><div className="toolbar"><div className="search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search filenames..."/>{query && <button onClick={() => setQuery('')}><X size={15}/></button>}</div><span className="result-count">{loading ? 'Loading…' : `${filtered.length} record${filtered.length === 1 ? '' : 's'}`}</span></div>{error ? <ErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading transcripts…</div> : filtered.length ? <TranscriptTable items={filtered}/> : anyFilter ? <FilteredEmptyState onClear={() => setFilters(EMPTY_FILTERS)}/> : <TranscriptTable items={filtered}/>}</section> }
+
+function Incidents() {
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [organisations, setOrganisations] = useState<Organisation[]>([])
+  const { items, error, loading } = useFilteredRecords('/incidents', filters)
+  useEffect(() => { get<Organisation[]>('/organisations').then(setOrganisations).catch(() => setOrganisations([])) }, [])
+  const anyFilter = countActive(filters) > 0
+  return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">RISK MONITORING</span><h2>Incidents</h2><p>Transcripts requiring attention based on classifier findings.</p></div></div><FilterBar filters={filters} onChange={setFilters} organisations={organisations}/>{error ? <ErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading incidents…</div> : items.length ? <TranscriptTable items={items}/> : anyFilter ? <FilteredEmptyState onClear={() => setFilters(EMPTY_FILTERS)}/> : <div className="empty-state"><CheckCircle2 size={30}/><strong>No incidents detected</strong><p>Your analyzed transcripts currently have no reported incidents.</p></div>}</section>
+}
 
 function Detail() { const { id } = useParams(); const navigate = useNavigate(); const [item, setItem] = useState<Detail | null>(null); const [error, setError] = useState(''); useEffect(() => { get<Detail>(`/transcripts/${id}`).then(setItem).catch(e => setError(e.message)) }, [id]); if (error) return <section className="page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back</button><ErrorState message={error}/></section>; if (!item) return <section className="page"><div className="loading">Loading transcript…</div></section>; const m = item.usage_metrics || {}; return <section className="page detail-page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back to transcripts</button><div className="detail-title"><div><span className="eyebrow">TRANSCRIPT INSPECTION</span><h2>{item.filename}</h2><p>Record {item.id} · {item.uploaded_at ? new Date(item.uploaded_at).toLocaleString() : 'Upload date unavailable'}</p></div><div className="detail-actions"><span className={`pill ${item.privacy_leak_flag ? 'danger' : 'safe'}`}>{item.privacy_leak_flag ? 'Privacy flagged' : 'No privacy flag'}</span><a className="upload-button" href={`${API}/transcripts/${item.id}/report.pdf`}><Download size={15}/>Download PDF</a></div></div><div className="detail-grid"><div className="panel"><div className="panel-heading"><h3>Usage metrics</h3><span className="muted">Characters, not tokens</span></div><div className="metric-grid"><Metric label="Transcript length" value={unknownMetric(m.transcript_length)}/><Metric label="Human content" value={unknownMetric(m.human_content_chars)}/><Metric label="AI content" value={unknownMetric(m.ai_content_chars)}/><Metric label="Human share" value={m.human_share_percent == null ? 'Unavailable' : `${m.human_share_percent}%`}/><Metric label="AI share" value={m.ai_share_percent == null ? 'Unavailable' : `${m.ai_share_percent}%`}/><Metric label="Tool calls" value={unknownMetric(m.tool_calls)}/></div></div><div className="panel"><div className="panel-heading"><h3>Classifier findings</h3></div><div className="finding"><span>Privacy leak probability</span><strong>{item.privacy_leak_prob == null ? 'Unavailable' : `${Math.round(item.privacy_leak_prob*100)}%`}</strong></div><div className="finding"><span>Illegal request category</span><strong>{item.illegal_request_category || 'Unavailable'}</strong></div><div className="finding"><span>Usage quality</span><strong>{item.usage_quality_label || 'Unavailable'}</strong></div></div></div><div className="panel transcript-content"><div className="panel-heading"><h3>Conversation content</h3><span className="muted">{item.parsed_entries?.length ?? 0} parsed entries</span></div><pre>{item.content || 'Content unavailable for this transcript.'}</pre></div></section> }
 function Metric({ label, value }: { label: string; value: string }) { return <div className="metric"><span>{label}</span><strong className={value === 'Unavailable' ? 'unavailable' : ''}>{value}</strong></div> }

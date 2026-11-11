@@ -1,11 +1,11 @@
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
-from . import db, classify, parsers, usage_metrics, trends
+from . import db, classify, parsers, usage_metrics, trends, filters
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -89,13 +89,65 @@ async def upload_transcripts_bulk(files: list[UploadFile] = File(...)):
 
 
 
+SEVERITY_VALUES = Literal["flagged", "needs_review", "cleared"]
+CATEGORY_VALUES = Literal["none", "fraud", "illegal_content", "policy_violation", "other"]
+
+
+def _filtered(records, from_: str | None, to: str | None, severity, team, category):
+    """Apply the shared query filters, mapping bad values to a 422 response."""
+    try:
+        return filters.apply_filters(
+            records,
+            from_date=from_,
+            to_date=to,
+            severity=severity,
+            team=team,
+            category=category,
+        )
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+
+
 @app.get("/api/transcripts")
-def list_transcripts():
-    return db.list_transcripts()
+def list_transcripts(
+    from_: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    severity: SEVERITY_VALUES | None = Query(None),
+    team: str | None = Query(None),
+    category: CATEGORY_VALUES | None = Query(None),
+):
+    """List transcripts, filterable by date range, severity, team, category.
+
+    `team` takes an organisation id, or `none` for transcripts not linked to
+    any organisation.
+    """
+    return _filtered(
+        db.list_transcripts(), from_, to, severity, team, category
+    )
 
 @app.get("/api/incidents")
-def list_incidents():
-    return db.list_incidents()
+def list_incidents(
+    from_: str | None = Query(None, alias="from"),
+    to: str | None = Query(None),
+    severity: SEVERITY_VALUES | None = Query(None),
+    team: str | None = Query(None),
+    category: CATEGORY_VALUES | None = Query(None),
+):
+    """List incidents with the same filters.
+
+    Note: incidents already sit at severity `flagged` or `needs_review` (the
+    feed only contains privacy probabilities >= 0.15 or an illegal-request
+    category), so `severity=cleared` matches nothing by construction.
+    """
+    return _filtered(
+        db.list_incidents(), from_, to, severity, team, category
+    )
+
+
+@app.get("/api/organisations")
+def list_organisations():
+    """All known organisations, for the team filter dropdown."""
+    return db.list_organisations()
 
 
 @app.get("/api/trends/usage-quality")

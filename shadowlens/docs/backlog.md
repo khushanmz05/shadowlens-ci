@@ -19,10 +19,10 @@ epic, and add it to a GitHub Project board with columns `Backlog / In Progress
 - [ ] Decide and document the confidence threshold for auto-flag vs. human review
 
 ## Epic 3 — Admin Dashboard
-- [ ] Replace the bare-bones frontend with a real UI (auth, styling)
-- [ ] Flagged-incidents feed (sorted by severity/recency)
-- [ ] Usage-quality trends view (per team/user, over time)
-- [ ] Filters: date range, team, severity
+- [x] Replace the bare-bones frontend with a real UI (auth, styling)
+- [x] Flagged-incidents feed (sorted by severity/recency)
+- [x] Usage-quality trends view (per team/user, over time)
+- [x] Filters: date range, team, severity
 
 ## Epic 4 — Data & Evaluation
 - [ ] Pull a labeled subset from LMSYS-Chat-1M / WildChat for testing
