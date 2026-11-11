@@ -142,6 +142,10 @@ docker compose up frontend
 - `POST /api/transcripts` — upload one transcript
 - `POST /api/transcripts/bulk` — upload multiple transcripts
 - `GET /api/upload-limits` — current upload limits (size, file count, types)
+- `DELETE /api/transcripts/{id}` — delete a transcript and its findings
+- `GET /api/retention` — retention presets and periods
+- `POST /api/retention/purge` — apply the retention policy now
+- `PUT /api/users/{id}/retention` — set a user's preset (`1_week`, `1_month`, `1_year`, or `null` for the default)
 - `GET /api/incidents` — list flagged incidents
 - `GET /api/transcripts/{id}/report.pdf` — download one transcript report
 - `GET /api/reports/findings.pdf` — download the findings report
@@ -161,6 +165,14 @@ In a bulk upload, rejected files are listed in `errors` with their status and
 reason while the valid files are still analysed. Set the two variables in
 `.env` to change the limits; with Docker, keep `client_max_body_size` in
 `frontend/nginx.conf` at least `MAX_FILE_MB x MAX_BULK_FILES`.
+
+### Data retention
+
+Conversation content is deleted after a retention period: 1 week, 1 month or
+1 year, set per user (default `SHADOWLENS_RETENTION_DEFAULT`, 1 month).
+Findings and metrics are kept until `SHADOWLENS_FINDINGS_RETENTION_DAYS`
+(default 365), then the whole record is deleted. The purge runs at startup
+and every `SHADOWLENS_PURGE_INTERVAL_HOURS` (default 24).
 
 The interactive API documentation is available at
 `http://localhost:8000/docs` when the backend is running.

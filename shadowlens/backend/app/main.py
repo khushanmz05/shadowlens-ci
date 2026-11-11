@@ -1,15 +1,25 @@
+import asyncio
+import logging
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
-from . import db, classify, parsers, usage_metrics, trends, filters, validation
 
+# Load backend/.env before importing app modules: validation and retention
+# read their settings from the environment at import time.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
-from . import db, classify, parsers, report_pdf
+from . import (
+    db, classify, parsers, usage_metrics, trends, filters, validation,
+    retention, report_pdf,
+)
+
+# uvicorn.error is the logger uvicorn prints, so purge results show in the logs.
+logger = logging.getLogger("uvicorn.error")
 
 app = FastAPI(title="ShadowLens API")
 
@@ -28,6 +38,32 @@ def startup():
         usage_metrics.calculate_usage_metrics,
         parsers.parse_transcript_entries,
     )
+
+
+async def _retention_loop():
+    """Apply the retention policy at startup, then every purge interval."""
+    while True:
+        try:
+            result = await asyncio.to_thread(db.purge_expired)
+            logger.info("Retention purge: %s", result)
+        except Exception:
+            logger.exception("Retention purge failed")
+        await asyncio.sleep(retention.PURGE_INTERVAL_HOURS * 3600)
+
+
+_retention_task: asyncio.Task | None = None
+
+
+@app.on_event("startup")
+async def start_retention_schedule():
+    global _retention_task
+    _retention_task = asyncio.create_task(_retention_loop())
+
+
+@app.on_event("shutdown")
+async def stop_retention_schedule():
+    if _retention_task is not None:
+        _retention_task.cancel()
 
 
 
@@ -197,6 +233,39 @@ def get_transcript(transcript_id: int):
     if record is None:
         raise HTTPException(404, "Transcript not found")
     return record
+
+
+@app.delete("/api/transcripts/{transcript_id}", status_code=204)
+def delete_transcript(transcript_id: int):
+    """Delete a transcript and everything derived from it (admin action)."""
+    if not db.delete_transcript(transcript_id):
+        raise HTTPException(404, "Transcript not found")
+    return Response(status_code=204)
+
+
+@app.get("/api/retention")
+def retention_policy():
+    """Retention presets, the default, and how long findings are kept."""
+    return retention.policy()
+
+
+@app.post("/api/retention/purge")
+def run_retention_purge():
+    """Apply the retention policy now instead of waiting for the schedule."""
+    return db.purge_expired()
+
+
+class RetentionUpdate(BaseModel):
+    preset: Literal["1_week", "1_month", "1_year"] | None = None
+
+
+@app.put("/api/users/{user_id}/retention")
+def set_user_retention(user_id: int, update: RetentionUpdate):
+    """Set a user's retention preset; `null` returns them to the default."""
+    user = db.set_user_retention(user_id, update.preset)
+    if user is None:
+        raise HTTPException(404, "User not found")
+    return user
 
 
 @app.get("/api/transcripts/{transcript_id}/report.pdf")

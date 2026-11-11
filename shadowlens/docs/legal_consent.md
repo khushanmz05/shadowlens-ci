@@ -247,7 +247,7 @@ and the safeguards in section 6.
 | R2 | Organisations are fully isolated from each other | #18, #55 |
 | R3 | Raw transcript content needs a dedicated permission; managers see findings and team aggregates by default | #59, #56 |
 | R4 | Every view of raw content is logged (who, which transcript, when) | #59 |
-| R5 | Default retention: raw content **90 days** after upload; findings and metrics without content **12 months**; transcripts linked to an open incident kept until it is closed. Configurable per organisation within platform bounds | #17, #58 |
+| R5 | Raw content deleted after a retention preset of **1 week, 1 month or 1 year**, set per user (default **1 month**); findings and metrics without content kept **12 months**. Configurable per organisation later. Keeping transcripts linked to an open incident longer needs an incident-review workflow first | #17, #58 |
 | R6 | Findings are labelled as predictions; no automatic action against an employee; human review recorded before action | Existing UI wording, future review workflow |
 | R7 | Only conversation text is sent to classifiers, never the employee's identity; OpenRouter set to providers that don't retain or train on data | #53, deployment docs |
 | R8 | No emotion or mood inference features | Product rule |
@@ -255,8 +255,8 @@ and the safeguards in section 6.
 | R10 | Admins can export all data about one employee (access requests) and delete it (erasure) | Follow-up issue |
 | R11 | Collection covers company-managed accounts and tools only | #61 |
 
-The retention values in R5 are a proposal to confirm in #17. Ninety days is
-enough to review and act on an incident while keeping the most intrusive data
+The retention values in R5 were decided in #17. A one-month default leaves
+time to review and act on an incident while keeping the most intrusive data
 for the shortest time. Aggregated findings stay useful for trends (#12) over a
 year.
 

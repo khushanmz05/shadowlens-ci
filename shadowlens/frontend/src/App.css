@@ -119,3 +119,12 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 .file-remove:hover{background:#edf1f5;color:var(--ink)}
 .selected-file .file-issue{margin-left:auto}
 .selected-file .file-issue+small{margin-left:8px}
+
+/* --- Retention (issue #17) --- */
+.detail-title p.retention-note{display:flex;align-items:center;gap:6px;font-size:11px;margin-top:5px}
+.danger-button{display:inline-flex;align-items:center;gap:7px;border:1px solid #f3c7c9;background:#fff;color:#be5358;border-radius:8px;padding:10px 15px;font-size:12px;font-weight:700}
+.danger-button:hover:not(:disabled){background:#fff0f0}
+.danger-button:disabled{opacity:.6}
+.purged-state{display:flex;gap:12px;align-items:flex-start;background:#f8fafc;border:1px dashed var(--line);border-radius:10px;padding:16px;color:var(--muted)}
+.purged-state strong{display:block;color:var(--ink);font-size:12px;margin-bottom:4px}
+.purged-state p{margin:0;font-size:11px;line-height:1.5}
