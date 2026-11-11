@@ -27,29 +27,25 @@ const features = tableFeatures({
 
 export type Features = typeof features
 
-type DataTableProps<TData extends RowData> = {
+type TableOptions<TData extends RowData> = {
   columns: ColumnDef<Features, TData, any>[]
   data: TData[]
   getRowId?: (row: TData, index: number) => string
   initialSorting?: SortingState
   pageSize?: number
   paginate?: boolean
-  emptyState?: React.ReactNode
-  onRowClick?: (row: TData) => void
-  className?: string
 }
 
-export default function DataTable<TData extends RowData>({
+// Shared sorting + pagination state. Exported so non-<table> layouts (e.g. the
+// findings report card list) reuse the same engine as DataTable.
+export function useDataTable<TData extends RowData>({
   columns,
   data,
   getRowId,
   initialSorting = [],
   pageSize = 10,
   paginate = true,
-  emptyState,
-  onRowClick,
-  className = '',
-}: DataTableProps<TData>) {
+}: TableOptions<TData>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting)
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -57,7 +53,7 @@ export default function DataTable<TData extends RowData>({
     pageSize: paginate ? pageSize : Number.MAX_SAFE_INTEGER,
   })
 
-  const table = useTable({
+  return useTable({
     features,
     columns,
     data,
@@ -66,10 +62,43 @@ export default function DataTable<TData extends RowData>({
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
   })
+}
 
-  const rows = table.getRowModel().rows
+export type DataTableInstance<TData extends RowData> = ReturnType<typeof useDataTable<TData>>
+
+export function TablePager<TData extends RowData>({ table, total }: { table: DataTableInstance<TData>; total: number }) {
   const pageCount = table.getPageCount()
-  const pageIndex = pagination.pageIndex
+  return (
+    <div className="table-footer">
+      <span className="result-count">{total} record{total === 1 ? '' : 's'}</span>
+      {pageCount > 1 && <div className="table-pager">
+        <button type="button" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
+          <ChevronLeft size={13}/>Prev
+        </button>
+        <span>Page {table.state.pagination.pageIndex + 1} of {pageCount}</span>
+        <button type="button" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
+          Next<ChevronRight size={13}/>
+        </button>
+      </div>}
+    </div>
+  )
+}
+
+type DataTableProps<TData extends RowData> = TableOptions<TData> & {
+  emptyState?: React.ReactNode
+  onRowClick?: (row: TData) => void
+  className?: string
+}
+
+export default function DataTable<TData extends RowData>({
+  emptyState,
+  onRowClick,
+  className = '',
+  ...options
+}: DataTableProps<TData>) {
+  const table = useDataTable(options)
+  const rows = table.getRowModel().rows
+  const paginate = options.paginate ?? true
 
   return (
     <div className={`table-card ${className}`.trim()}>
@@ -115,18 +144,7 @@ export default function DataTable<TData extends RowData>({
               ))}
             </tbody>
           </table>}
-      {paginate && rows.length > 0 && <div className="table-footer">
-        <span className="result-count">{data.length} record{data.length === 1 ? '' : 's'}</span>
-        {pageCount > 1 && <div className="table-pager">
-          <button type="button" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
-            <ChevronLeft size={13}/>Prev
-          </button>
-          <span>Page {pageIndex + 1} of {pageCount}</span>
-          <button type="button" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
-            Next<ChevronRight size={13}/>
-          </button>
-        </div>}
-      </div>}
+      {paginate && rows.length > 0 && <TablePager table={table} total={options.data.length}/>}
     </div>
   )
 }

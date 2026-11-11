@@ -100,4 +100,6 @@
 ### US-16 — Sort and page through tables
 **As an admin, I want every dashboard table to be sortable and paginated so that I can navigate larger transcript sets without leaving the page.**
 
+This covers the Transcripts, Incidents and Usage trends tables, plus the Findings report transcript list (cards with a sort picker and the same pager).
+
 **Status:** Implemented
