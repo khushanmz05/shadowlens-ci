@@ -95,3 +95,16 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 .filter-hint{font-size:10px;color:var(--muted);line-height:1.5}
 .empty-clear{margin-top:14px}
 @media(max-width:850px){.filter-bar{align-items:stretch;flex-direction:column}.filter-clear{margin-left:0}}
+
+/* --- Sortable, paginated tables (issue #46) --- */
+.th-sort{border:0;background:none;padding:0;display:inline-flex;align-items:center;gap:5px;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit}
+.th-sort:hover{color:var(--ink)}
+.th-sort.sort-active{color:var(--blue)}
+.th-sort .sort-idle{opacity:.45}
+.table-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;border-top:1px solid #edf1f5}
+.table-pager{display:inline-flex;align-items:center;gap:10px;font-size:11px;color:var(--muted)}
+.table-pager button{border:0;background:none;color:var(--blue);font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:7px}
+.table-pager button:hover:not(:disabled){background:#f1f5fb}
+.table-pager button:disabled{opacity:.4}
+.metric-cell{display:block}
+@media(max-width:600px){.table-footer{flex-direction:column;align-items:flex-start}}

@@ -152,7 +152,8 @@ The interactive API documentation is available at
 
 Implemented work includes the FastAPI classification backend, SQLite storage,
 usage-metrics calculation, single and bulk uploads, transcript inspection,
-incident and findings views, PDF reports, and separate Docker services.
+incident and findings views, PDF reports, filterable listings, and sortable,
+paginated tables, with separate Docker services.
 
 Authentication and role permissions are not implemented yet. SQLite remains the
 current storage backend for the project demonstration.

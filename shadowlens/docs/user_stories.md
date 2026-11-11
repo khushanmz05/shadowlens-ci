@@ -92,3 +92,12 @@
 **As an admin, I want team filters to degrade gracefully while transcripts are not yet linked to teams, so that the filter is never misleading before authentication exists.**
 
 **Status:** Implemented
+
+---
+
+## 6. Table Experience
+
+### US-16 — Sort and page through tables
+**As an admin, I want every dashboard table to be sortable and paginated so that I can navigate larger transcript sets without leaving the page.**
+
+**Status:** Implemented

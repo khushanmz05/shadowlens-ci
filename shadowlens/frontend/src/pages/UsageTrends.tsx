@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, BarChart3, ChevronRight, FileText, Info, ShieldQuestion } from 'lucide-react'
+import DataTable, { type Features } from '../components/DataTable'
+import type { ColumnDef } from '@tanstack/react-table'
 
 const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
@@ -61,6 +63,31 @@ const LEVEL_LABELS: Record<string, string> = {
   excellent: 'Excellent',
 }
 
+/** Shared column layout for the period-detail and breakdown tables (issue #46). */
+function trendRowColumns<TRow extends Period | TrendGroup>(firstHeader: string, qualityLevels: string[]): ColumnDef<Features, TRow, any>[] {
+  return [
+    { accessorKey: 'label', header: firstHeader, cell: ({ row }) => <strong>{row.original.label}</strong> },
+    { accessorKey: 'total_transcripts', header: 'Transcripts' },
+    { accessorKey: 'classified_transcripts', header: 'Classified' },
+    { accessorKey: 'missing_quality', header: 'Missing quality', cell: ({ row }) => <span className={row.original.missing_quality > 0 ? 'trend-missing-cell' : ''}>{row.original.missing_quality}</span> },
+    {
+      id: 'average_score',
+      accessorFn: row => row.average_score ?? undefined,
+      sortUndefined: 'last',
+      header: 'Average score',
+      cell: ({ row }) => row.original.average_score == null
+        ? <span className="unavailable-text">Not available</span>
+        : `${row.original.average_score.toFixed(2)} / 5`,
+    },
+    {
+      id: 'distribution',
+      header: 'Distribution',
+      enableSorting: false,
+      cell: ({ row }) => <span className="trend-inline">{qualityLevels.map(level => <span key={level} className={`trend-chip level-${level}`} title={LEVEL_LABELS[level] ?? level}>{row.original.distribution[level]}</span>)}</span>,
+    },
+  ]
+}
+
 export default function UsageTrends() {
   const [bucket, setBucket] = useState<Bucket>('month')
   const [groupBy, setGroupBy] = useState<Grouping>('none')
@@ -88,6 +115,17 @@ export default function UsageTrends() {
   const summary = data?.summary
   const periods = data?.periods ?? []
   const maxTotal = Math.max(1, ...periods.map(period => period.total_transcripts))
+
+  // Column sets are memoized so the table engine sees stable inputs between renders.
+  const qualityLevels = data?.quality_levels ?? []
+  const periodColumns = useMemo(
+    () => trendRowColumns<Period>('Period', qualityLevels),
+    [qualityLevels],
+  )
+  const groupColumns = useMemo(
+    () => trendRowColumns<TrendGroup>(groupBy === 'team' ? 'Team' : 'User', qualityLevels),
+    [groupBy, qualityLevels],
+  )
 
   return <section className="page trends-page">
     <div className="section-heading intro">
@@ -147,19 +185,13 @@ export default function UsageTrends() {
 
         {periods.length > 0 && <div className="panel">
           <div className="panel-heading"><h3>Period detail</h3><span className="muted">Classified, missing, and average score</span></div>
-          <div className="table-card trend-table">
-            <table>
-              <thead><tr><th>Period</th><th>Transcripts</th><th>Classified</th><th>Missing quality</th><th>Average score</th><th>Distribution</th></tr></thead>
-              <tbody>{periods.map(period => <tr key={period.period}>
-                <td><strong>{period.label}</strong></td>
-                <td>{period.total_transcripts}</td>
-                <td>{period.classified_transcripts}</td>
-                <td className={period.missing_quality > 0 ? 'trend-missing-cell' : ''}>{period.missing_quality}</td>
-                <td>{period.average_score == null ? <span className="unavailable-text">Not available</span> : `${period.average_score.toFixed(2)} / 5`}</td>
-                <td><span className="trend-inline">{data.quality_levels.map(level => <span key={level} className={`trend-chip level-${level}`} title={LEVEL_LABELS[level] ?? level}>{period.distribution[level]}</span>)}</span></td>
-              </tr>)}</tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={periodColumns}
+            data={periods}
+            getRowId={row => row.period}
+            className="trend-table"
+            emptyState={<div className="empty-state compact"><BarChart3 size={24}/><strong>No period data</strong><p>Classified transcripts will appear here once available.</p></div>}
+          />
         </div>}
 
         <div className="panel">
@@ -173,19 +205,14 @@ export default function UsageTrends() {
               ? <div className="trend-unavailable"><Info size={18}/><div><strong>Breakdown unavailable</strong><p>{data.breakdown?.reason ?? 'No team or user links are stored for these transcripts.'}</p></div></div>
               : <>
                 {data.breakdown.unassigned_transcripts > 0 && <p className="trend-hint">{data.breakdown.unassigned_transcripts} transcript{data.breakdown.unassigned_transcripts === 1 ? ' is' : 's are'} not linked to a {groupBy === 'team' ? 'team' : 'user'} and {data.breakdown.unassigned_transcripts === 1 ? 'is' : 'are'} excluded from this breakdown. The overall trends above still include them.</p>}
-                <div className="table-card trend-table">
-                  <table>
-                    <thead><tr><th>{groupBy === 'team' ? 'Team' : 'User'}</th><th>Transcripts</th><th>Classified</th><th>Missing quality</th><th>Average score</th><th>Distribution</th></tr></thead>
-                    <tbody>{data.breakdown.groups.map(group => <tr key={group.key}>
-                      <td><strong>{group.label}</strong></td>
-                      <td>{group.total_transcripts}</td>
-                      <td>{group.classified_transcripts}</td>
-                      <td className={group.missing_quality > 0 ? 'trend-missing-cell' : ''}>{group.missing_quality}</td>
-                      <td>{group.average_score == null ? <span className="unavailable-text">Not available</span> : `${group.average_score.toFixed(2)} / 5`}</td>
-                      <td><span className="trend-inline">{data.quality_levels.map(level => <span key={level} className={`trend-chip level-${level}`} title={LEVEL_LABELS[level] ?? level}>{group.distribution[level]}</span>)}</span></td>
-                    </tr>)}</tbody>
-                  </table>
-                </div>
+                <DataTable
+                  columns={groupColumns}
+                  data={data.breakdown.groups}
+                  getRowId={row => row.key}
+                  initialSorting={[{ id: 'total_transcripts', desc: true }]}
+                  className="trend-table"
+                  emptyState={<div className="empty-state compact"><BarChart3 size={24}/><strong>No grouped data</strong><p>No transcripts carry this relationship yet.</p></div>}
+                />
               </>}
         </div>
 
