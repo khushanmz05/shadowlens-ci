@@ -5,6 +5,8 @@ import './App.css'
 import FindingsReport from './pages/FindingsReport'
 import UsageTrends from './pages/UsageTrends'
 import FilterBar, { EMPTY_FILTERS, buildQuery, countActive, type Filters, type Organisation } from './components/FilterBar'
+import DataTable, { type Features } from './components/DataTable'
+import type { ColumnDef, SortingState } from '@tanstack/react-table'
 
 const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 type Transcript = { id: string | number; filename: string; uploaded_at?: string; privacy_leak_flag?: boolean; privacy_leak_prob?: number; illegal_request_category?: string; illegal_request_prob?: number; usage_quality_label?: string; usage_metrics?: Metrics }
@@ -30,7 +32,64 @@ function Overview() {
   return <section className="page"><div className="hero-card"><div><span className="eyebrow light">SECURITY OVERVIEW</span><h2>See what your conversations reveal.</h2><p>ShadowLens classifies transcript risk, detects privacy leaks, and summarizes usage quality across your workspace.</p></div><div className="hero-logo-crop"><img src="/shadowlens-logo.png" alt="" /></div></div>{error ? <ErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading workspace data…</div> : <><div className="stats-grid"><Stat icon={FileText} label="Transcripts" value={items.length} note="Analyzed records"/><Stat icon={ShieldAlert} label="Privacy flags" value={flagged} note="Potential leaks" tone="red"/><Stat icon={BarChart3} label="Classified" value={quality} note="With quality labels" tone="blue"/><Stat icon={CheckCircle2} label="Clear rate" value={items.length ? `${Math.round((items.length-flagged)/items.length*100)}%` : '—'} note="No privacy flag" tone="green"/></div><div className="panel trend-teaser"><div className="panel-heading"><h3>Usage-quality trends</h3><NavLink to="/trends" className="text-link">Open trends <ChevronRight size={15}/></NavLink></div><p className="trend-hint">Track how usage quality changes over time, and compare teams or users when those links exist. Transcripts without a stored classification are reported as missing data, never scored as zero.</p></div><div className="section-heading"><div><span className="eyebrow">RECENT ACTIVITY</span><h2>Latest transcripts</h2></div><NavLink to="/transcripts" className="text-link">View all <ChevronRight size={15}/></NavLink></div><TranscriptTable items={items.slice(0, 5)} /></>}</section>
 }
 
-function TranscriptTable({ items }: { items: Transcript[] }) { const navigate = useNavigate(); return <div className="table-card">{items.length === 0 ? <div className="empty-state compact"><FileText size={24}/><strong>No transcripts yet</strong><p>Upload a .txt or .json conversation to begin analysis.</p></div> : <table><thead><tr><th>Transcript</th><th>Privacy</th><th>Usage quality</th><th>Metrics</th><th>Uploaded</th><th></th></tr></thead><tbody>{items.map(item => <tr key={item.id} onClick={() => navigate(`/transcripts/${item.id}`)}><td><div className="file-cell"><span className="file-icon"><FileText size={16}/></span><div><strong>{item.filename}</strong><small>ID {item.id}</small></div></div></td><td><span className={`pill ${item.privacy_leak_flag ? 'danger' : 'safe'}`}>{item.privacy_leak_flag ? 'Flagged' : 'Clear'}</span></td><td>{item.usage_quality_label || <span className="muted">Unavailable</span>}</td><td><span className="metric-summary">{numericMetric(item.usage_metrics?.transcript_length) == null ? 'Unavailable' : `${numericMetric(item.usage_metrics?.transcript_length)!.toLocaleString()} chars`}</span><small className="metric-share">{item.usage_metrics?.human_share_percent == null ? 'Share unavailable' : `${item.usage_metrics.human_share_percent}% human · ${item.usage_metrics.ai_share_percent ?? '—'}% AI`}</small></td><td className="muted">{item.uploaded_at ? new Date(item.uploaded_at).toLocaleDateString() : '—'}</td><td><ChevronRight size={16} className="muted"/></td></tr>)}</tbody></table>}</div> }
+/** Column definitions for every transcript listing (Overview, Transcripts, Incidents). */
+const transcriptColumns: ColumnDef<Features, Transcript, any>[] = [
+  {
+    accessorKey: 'filename',
+    header: 'Transcript',
+    cell: ({ row }) => <div className="file-cell"><span className="file-icon"><FileText size={16}/></span><div><strong>{row.original.filename}</strong><small>ID {row.original.id}</small></div></div>,
+  },
+  {
+    id: 'privacy',
+    accessorFn: row => (row.privacy_leak_flag ? 1 : 0),
+    header: 'Privacy',
+    cell: ({ row }) => <span className={`pill ${row.original.privacy_leak_flag ? 'danger' : 'safe'}`}>{row.original.privacy_leak_flag ? 'Flagged' : 'Clear'}</span>,
+  },
+  {
+    id: 'quality',
+    accessorFn: row => row.usage_quality_label ?? undefined,
+    sortUndefined: 'last',
+    header: 'Usage quality',
+    cell: ({ row }) => row.original.usage_quality_label || <span className="muted">Unavailable</span>,
+  },
+  {
+    id: 'metrics',
+    accessorFn: row => numericMetric(row.usage_metrics?.transcript_length) ?? -1,
+    header: 'Metrics',
+    sortDescFirst: true,
+    cell: ({ row }) => <div className="metric-cell"><span className="metric-summary">{numericMetric(row.original.usage_metrics?.transcript_length) == null ? 'Unavailable' : `${numericMetric(row.original.usage_metrics?.transcript_length)!.toLocaleString()} chars`}</span><small className="metric-share">{row.original.usage_metrics?.human_share_percent == null ? 'Share unavailable' : `${row.original.usage_metrics.human_share_percent}% human · ${row.original.usage_metrics.ai_share_percent ?? '—'}% AI`}</small></div>,
+  },
+  {
+    id: 'uploaded_at',
+    accessorFn: row => row.uploaded_at ?? undefined,
+    sortUndefined: 'last',
+    sortDescFirst: true,
+    header: 'Uploaded',
+    cell: ({ row }) => <span className="muted">{row.original.uploaded_at ? new Date(row.original.uploaded_at).toLocaleDateString() : '—'}</span>,
+  },
+  {
+    id: 'open',
+    header: '',
+    enableSorting: false,
+    cell: () => <ChevronRight size={16} className="muted"/>,
+  },
+]
+
+const transcriptSorting: SortingState = [{ id: 'uploaded_at', desc: true }]
+
+function TranscriptTable({ items, paginate = false, pageSize = 10 }: { items: Transcript[]; paginate?: boolean; pageSize?: number }) {
+  const navigate = useNavigate()
+  return <DataTable
+    columns={transcriptColumns}
+    data={items}
+    getRowId={row => String(row.id)}
+    initialSorting={transcriptSorting}
+    paginate={paginate}
+    pageSize={pageSize}
+    onRowClick={row => navigate(`/transcripts/${row.id}`)}
+    emptyState={<div className="empty-state compact"><FileText size={24}/><strong>No transcripts yet</strong><p>Upload a .txt or .json conversation to begin analysis.</p></div>}
+  />
+}
 
 /** Fetch a list endpoint, re-requesting whenever the active filters change. */
 function useFilteredRecords(path: string, filters: Filters) {
@@ -75,7 +134,7 @@ function Transcripts() {
   useEffect(() => { get<Organisation[]>('/organisations').then(setOrganisations).catch(() => setOrganisations([])) }, [])
   const filtered = useMemo(() => items.filter(x => x.filename.toLowerCase().includes(query.toLowerCase())), [items, query])
   const anyFilter = countActive(filters) > 0
-  return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">ANALYSIS LIBRARY</span><h2>Transcripts</h2><p>Search and inspect every analyzed conversation.</p></div><NavLink className="upload-button" to="/upload"><Upload size={16}/>Upload</NavLink></div><FilterBar filters={filters} onChange={setFilters} organisations={organisations}/><div className="toolbar"><div className="search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search filenames..."/>{query && <button onClick={() => setQuery('')}><X size={15}/></button>}</div><span className="result-count">{loading ? 'Loading…' : `${filtered.length} record${filtered.length === 1 ? '' : 's'}`}</span></div>{error ? <ErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading transcripts…</div> : filtered.length ? <TranscriptTable items={filtered}/> : anyFilter ? <FilteredEmptyState onClear={() => setFilters(EMPTY_FILTERS)}/> : <TranscriptTable items={filtered}/>}</section> }
+  return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">ANALYSIS LIBRARY</span><h2>Transcripts</h2><p>Search and inspect every analyzed conversation.</p></div><NavLink className="upload-button" to="/upload"><Upload size={16}/>Upload</NavLink></div><FilterBar filters={filters} onChange={setFilters} organisations={organisations}/><div className="toolbar"><div className="search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search filenames..."/>{query && <button onClick={() => setQuery('')}><X size={15}/></button>}</div><span className="result-count">{loading ? 'Loading…' : `${filtered.length} record${filtered.length === 1 ? '' : 's'}`}</span></div>{error ? <ErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading transcripts…</div> : filtered.length ? <TranscriptTable items={filtered} paginate pageSize={10}/> : anyFilter ? <FilteredEmptyState onClear={() => setFilters(EMPTY_FILTERS)}/> : <TranscriptTable items={filtered}/>}</section> }
 
 function Incidents() {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
@@ -83,7 +142,7 @@ function Incidents() {
   const { items, error, loading } = useFilteredRecords('/incidents', filters)
   useEffect(() => { get<Organisation[]>('/organisations').then(setOrganisations).catch(() => setOrganisations([])) }, [])
   const anyFilter = countActive(filters) > 0
-  return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">RISK MONITORING</span><h2>Incidents</h2><p>Transcripts requiring attention based on classifier findings.</p></div></div><FilterBar filters={filters} onChange={setFilters} organisations={organisations}/>{error ? <ErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading incidents…</div> : items.length ? <TranscriptTable items={items}/> : anyFilter ? <FilteredEmptyState onClear={() => setFilters(EMPTY_FILTERS)}/> : <div className="empty-state"><CheckCircle2 size={30}/><strong>No incidents detected</strong><p>Your analyzed transcripts currently have no reported incidents.</p></div>}</section>
+  return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">RISK MONITORING</span><h2>Incidents</h2><p>Transcripts requiring attention based on classifier findings.</p></div></div><FilterBar filters={filters} onChange={setFilters} organisations={organisations}/>{error ? <ErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading incidents…</div> : items.length ? <TranscriptTable items={items} paginate pageSize={10}/> : anyFilter ? <FilteredEmptyState onClear={() => setFilters(EMPTY_FILTERS)}/> : <div className="empty-state"><CheckCircle2 size={30}/><strong>No incidents detected</strong><p>Your analyzed transcripts currently have no reported incidents.</p></div>}</section>
 }
 
 function Detail() { const { id } = useParams(); const navigate = useNavigate(); const [item, setItem] = useState<Detail | null>(null); const [error, setError] = useState(''); useEffect(() => { get<Detail>(`/transcripts/${id}`).then(setItem).catch(e => setError(e.message)) }, [id]); if (error) return <section className="page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back</button><ErrorState message={error}/></section>; if (!item) return <section className="page"><div className="loading">Loading transcript…</div></section>; const m = item.usage_metrics || {}; return <section className="page detail-page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back to transcripts</button><div className="detail-title"><div><span className="eyebrow">TRANSCRIPT INSPECTION</span><h2>{item.filename}</h2><p>Record {item.id} · {item.uploaded_at ? new Date(item.uploaded_at).toLocaleString() : 'Upload date unavailable'}</p></div><div className="detail-actions"><span className={`pill ${item.privacy_leak_flag ? 'danger' : 'safe'}`}>{item.privacy_leak_flag ? 'Privacy flagged' : 'No privacy flag'}</span><a className="upload-button" href={`${API}/transcripts/${item.id}/report.pdf`}><Download size={15}/>Download PDF</a></div></div><div className="detail-grid"><div className="panel"><div className="panel-heading"><h3>Usage metrics</h3><span className="muted">Characters, not tokens</span></div><div className="metric-grid"><Metric label="Transcript length" value={unknownMetric(m.transcript_length)}/><Metric label="Human content" value={unknownMetric(m.human_content_chars)}/><Metric label="AI content" value={unknownMetric(m.ai_content_chars)}/><Metric label="Human share" value={m.human_share_percent == null ? 'Unavailable' : `${m.human_share_percent}%`}/><Metric label="AI share" value={m.ai_share_percent == null ? 'Unavailable' : `${m.ai_share_percent}%`}/><Metric label="Tool calls" value={unknownMetric(m.tool_calls)}/></div></div><div className="panel"><div className="panel-heading"><h3>Classifier findings</h3></div><div className="finding"><span>Privacy leak probability</span><strong>{item.privacy_leak_prob == null ? 'Unavailable' : `${Math.round(item.privacy_leak_prob*100)}%`}</strong></div><div className="finding"><span>Illegal request category</span><strong>{item.illegal_request_category || 'Unavailable'}</strong></div><div className="finding"><span>Usage quality</span><strong>{item.usage_quality_label || 'Unavailable'}</strong></div></div></div><div className="panel transcript-content"><div className="panel-heading"><h3>Conversation content</h3><span className="muted">{item.parsed_entries?.length ?? 0} parsed entries</span></div><pre>{item.content || 'Content unavailable for this transcript.'}</pre></div></section> }
