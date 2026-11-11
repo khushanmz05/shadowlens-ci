@@ -7,6 +7,13 @@
 
 **Status:** Implemented
 
+### US-17 — Reject invalid uploads early
+**As an admin, I want unsupported, oversized or corrupted files to be rejected with a clear reason before analysis so that I know what to fix and no classifier calls are wasted.**
+
+Only UTF-8 `.txt` and valid `.json` files up to the configured size are accepted (default 2 MB per file, 50 files per upload). The upload page checks type and size before sending; the backend enforces every rule.
+
+**Status:** Implemented
+
 ### US-02 — Detect privacy leaks
 **As an admin, I want ShadowLens to identify whether a transcript contains sensitive personal or confidential information so that potential privacy leaks can be flagged.**
 

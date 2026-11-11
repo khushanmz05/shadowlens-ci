@@ -6,6 +6,8 @@ services:
     environment:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       SHADOWLENS_DB_PATH: /data/shadowlens.db
+      SHADOWLENS_MAX_FILE_MB: ${SHADOWLENS_MAX_FILE_MB:-2}
+      SHADOWLENS_MAX_BULK_FILES: ${SHADOWLENS_MAX_BULK_FILES:-50}
     ports:
       - "8000:8000"
     volumes:
