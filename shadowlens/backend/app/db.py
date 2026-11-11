@@ -10,6 +10,8 @@ import json
 import datetime
 import os
 
+from . import retention
+
 
 DB_PATH = os.environ.get(
     "SHADOWLENS_DB_PATH",
@@ -113,6 +115,24 @@ def init_db():
             conn.execute("""
                 ALTER TABLE transcripts
                 ADD COLUMN usage_metrics TEXT
+            """)
+
+        # Retention (issue #17): when the conversation content was purged.
+        if "content_purged_at" not in columns:
+            conn.execute("""
+                ALTER TABLE transcripts
+                ADD COLUMN content_purged_at TEXT
+            """)
+
+        user_columns = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        # Per-user retention preset; NULL means the system default.
+        if "retention_preset" not in user_columns:
+            conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN retention_preset TEXT
             """)
 
         _create_parsed_entries_table(conn)
@@ -254,8 +274,11 @@ def backfill_usage_metrics(calculator, parser) -> None:
     """Rebuild metrics and parsed entries for records created before metrics existed."""
     conn = get_conn()
     try:
+        # Purged transcripts have no content left: rebuilding from it would
+        # overwrite the metrics that retention deliberately keeps.
         rows = conn.execute(
             "SELECT id, filename, content FROM transcripts"
+            " WHERE content_purged_at IS NULL"
         ).fetchall()
         for transcript_id, filename, content in rows:
             entries = list_parsed_entries(transcript_id)
@@ -396,13 +419,15 @@ def get_transcript(transcript_id: int) -> dict | None:
     try:
         row = conn.execute(
             """
-            SELECT id, filename, content, uploaded_at,
-                   privacy_leak_flag, privacy_leak_prob,
-                   illegal_request_category, illegal_request_prob,
-                   usage_quality_label, classifier_used,
-                   raw_result, usage_metrics
-            FROM transcripts
-            WHERE id = ?
+            SELECT t.id, t.filename, t.content, t.uploaded_at,
+                   t.privacy_leak_flag, t.privacy_leak_prob,
+                   t.illegal_request_category, t.illegal_request_prob,
+                   t.usage_quality_label, t.classifier_used,
+                   t.raw_result, t.usage_metrics,
+                   t.content_purged_at, u.retention_preset
+            FROM transcripts AS t
+            LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            WHERE t.id = ?
             """,
             (transcript_id,),
         ).fetchone()
@@ -416,8 +441,15 @@ def get_transcript(transcript_id: int) -> dict | None:
             "illegal_request_category", "illegal_request_prob",
             "usage_quality_label", "classifier_used",
             "raw_result", "usage_metrics",
+            "content_purged_at", "retention_preset",
         ]
         record = dict(zip(columns, row))
+        record["retention_preset"] = retention.effective_preset(
+            record["retention_preset"]
+        )
+        record.update(
+            retention.expiry_dates(record["uploaded_at"], record["retention_preset"])
+        )
         record["raw_result"] = (
             json.loads(record["raw_result"])
             if record["raw_result"] else None
@@ -428,5 +460,108 @@ def get_transcript(transcript_id: int) -> dict | None:
         )
         record["parsed_entries"] = list_parsed_entries(transcript_id)
         return record
+    finally:
+        conn.close()
+
+
+def delete_transcript(transcript_id: int) -> bool:
+    """Delete one transcript and its parsed entries. Returns False if missing."""
+    conn = get_conn()
+    try:
+        cur = conn.execute("DELETE FROM transcripts WHERE id = ?", (transcript_id,))
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def get_user(user_id: int) -> dict | None:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id, email, display_name, retention_preset FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        user = dict(zip(("id", "email", "display_name", "retention_preset"), row))
+        user["effective_retention_preset"] = retention.effective_preset(
+            user["retention_preset"]
+        )
+        return user
+    finally:
+        conn.close()
+
+
+def set_user_retention(user_id: int, preset: str | None) -> dict | None:
+    """Set a user's retention preset (None = system default). None if no user."""
+    if preset is not None and preset not in retention.PRESETS:
+        raise ValueError(f"Unknown retention preset: {preset}")
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "UPDATE users SET retention_preset = ? WHERE id = ?",
+            (preset, user_id),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            return None
+    finally:
+        conn.close()
+    return get_user(user_id)
+
+
+def purge_expired(now=None) -> dict:
+    """Apply the retention policy once.
+
+    Purges conversation content past its retention period and deletes whole
+    records past the findings retention period. Returns how many of each.
+    """
+    now = now or retention.now()
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT t.id, t.uploaded_at, t.content_purged_at, u.retention_preset
+            FROM transcripts AS t
+            LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            """
+        ).fetchall()
+
+        to_delete, to_purge = [], []
+        for transcript_id, uploaded_at, purged_at, preset in rows:
+            expiry = retention.expiry_dates(uploaded_at, preset)
+            if expiry["content_expires_at"] is None:
+                continue  # unknown upload date: never guess, keep it
+            if retention.parse_timestamp(expiry["record_expires_at"]) <= now:
+                to_delete.append(transcript_id)
+            elif (
+                purged_at is None
+                and retention.parse_timestamp(expiry["content_expires_at"]) <= now
+            ):
+                to_purge.append(transcript_id)
+
+        purged_at = now.isoformat()
+        for transcript_id in to_purge:
+            conn.execute(
+                "DELETE FROM parsed_entries WHERE transcript_id = ?",
+                (transcript_id,),
+            )
+            conn.execute(
+                """
+                UPDATE transcripts
+                SET content = NULL, raw_result = NULL, content_purged_at = ?
+                WHERE id = ?
+                """,
+                (purged_at, transcript_id),
+            )
+        for transcript_id in to_delete:
+            conn.execute("DELETE FROM transcripts WHERE id = ?", (transcript_id,))
+
+        conn.commit()
+        return {"content_purged": len(to_purge), "records_deleted": len(to_delete)}
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
