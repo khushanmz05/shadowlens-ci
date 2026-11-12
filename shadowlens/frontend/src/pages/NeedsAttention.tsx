@@ -74,26 +74,25 @@ function NeedsAttention() {
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
             <h2 id="queue-title" className="text-base font-bold text-ink">
               Awaiting a verdict{' '}
-              <span className="text-[13px] font-normal text-muted-ink">
-                {selected ? `received ${longDay(selected)} · ${plural(queue.length, 'transcript')}` : `newest first · ${plural(queue.length, 'transcript')}`}
-              </span>
+              {queue.length > 0 && (
+                <span className="text-[13px] font-normal text-muted-ink">
+                  {selected ? `received ${longDay(selected)} · ${plural(queue.length, 'transcript')}` : `newest first · ${plural(queue.length, 'transcript')}`}
+                </span>
+              )}
             </h2>
             {selected && <Button variant="secondary" size="sm" onClick={() => update({ day: null })}>Show all days</Button>}
           </div>
           {queue.length > 0 ? (
             <div className="border-t border-hairline"><AttentionTable rows={queue} now={now}/></div>
           ) : selected ? (
-            <div className="border-t border-hairline p-4">
-              <EmptyState title={`Nothing awaiting a verdict on ${longDay(selected)}`} description="Pick another day, or show the whole period."/>
-            </div>
+            <EmptyState className="rounded-none border-0 border-t" title={`Nothing awaiting a verdict on ${longDay(selected)}`} description="Pick another day, or show the whole period."/>
           ) : (
-            <div className="border-t border-hairline p-4">
-              <EmptyState
-                title="Nothing needs attention"
-                description={`No flagged or needs-review transcripts are awaiting a verdict in the last ${period} days.`}
-                action={<Link to="/transcripts" className={buttonVariants({ variant: 'secondary' })}>View all transcripts</Link>}
-              />
-            </div>
+            <EmptyState
+              className="rounded-none border-0 border-t"
+              title="Nothing needs attention"
+              description={`No flagged or needs-review transcripts are awaiting a verdict in the last ${period} days.`}
+              action={<Link to="/transcripts" className={buttonVariants({ variant: 'secondary' })}>View all transcripts</Link>}
+            />
           )}
         </section>
 

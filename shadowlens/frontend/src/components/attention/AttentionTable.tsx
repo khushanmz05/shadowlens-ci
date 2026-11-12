@@ -10,12 +10,12 @@ import { cn } from '@/lib/utils'
 // Transcripts awaiting a verdict (issue #67): the same fields in the same
 // place on every row; numbers right-aligned and tabular.
 
-const HEAD = 'h-auto bg-ground/60 px-4 py-2 text-[13px] font-bold tracking-normal text-muted-ink normal-case'
-const CELL = 'border-t-0 px-4 py-3 text-[15px]'
+const HEAD = 'h-auto bg-ground/60 px-2.5 py-2 xl:px-4 text-[13px] font-bold tracking-normal text-muted-ink normal-case'
+const CELL = 'border-t-0 px-2.5 py-3 text-[15px] xl:px-4'
 
 export function AttentionTable({ rows, now }: { rows: Transcript[]; now: Date }) {
   return (
-    <Table className="min-w-[720px]">
+    <Table className="min-w-[600px]">
       <TableHeader>
         <TableRow className="border-hairline hover:bg-transparent">
           <TableHead className={HEAD}>Level</TableHead>
@@ -30,8 +30,8 @@ export function AttentionTable({ rows, now }: { rows: Transcript[]; now: Date })
         {rows.map(row => (
           <TableRow key={row.id} className="cursor-default border-hairline hover:bg-ground/50">
             <TableCell className={CELL}><LevelBadge level={row.level}/></TableCell>
-            <TableCell className={CELL}><HazardLabel hazard={row.hazard}/></TableCell>
-            <TableCell className={cn(CELL, 'max-w-[22rem] whitespace-normal')}>
+            <TableCell className={cn(CELL, 'whitespace-normal')}><HazardLabel hazard={row.hazard}/></TableCell>
+            <TableCell className={cn(CELL, 'max-w-[10rem] whitespace-normal xl:max-w-[22rem]')}>
               <span className="block truncate font-bold text-ink" title={row.filename}>{row.filename}</span>
               {row.uploaded_by_name && <span className="block truncate text-[13px] text-muted-ink">uploaded by {row.uploaded_by_name}</span>}
             </TableCell>
@@ -41,7 +41,7 @@ export function AttentionTable({ rows, now }: { rows: Transcript[]; now: Date })
             </TableCell>
             <TableCell className={cn(CELL, 'text-right')}>
               <Link to={`/transcripts/${row.id}`} className="inline-flex min-h-6 items-center gap-1 rounded font-bold text-shell underline-offset-4 hover:underline">
-                Review<span className="sr-only"> {row.filename}</span><ChevronRight aria-hidden="true" size={16}/>
+                Review<span className="sr-only"> {row.filename}</span><ChevronRight aria-hidden="true" size={16} className="hidden xl:block"/>
               </Link>
             </TableCell>
           </TableRow>
