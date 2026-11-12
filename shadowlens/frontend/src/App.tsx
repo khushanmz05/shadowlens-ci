@@ -4,8 +4,8 @@ import AppShell from './components/layout/AppShell'
 import FindingsReport from './pages/FindingsReport'
 import Incidents from './pages/Incidents'
 import InvitePage from './pages/Invite'
+import NeedsAttention from './pages/NeedsAttention'
 import { NewOrganisationPage, OrganisationPage } from './pages/Organisation'
-import Overview from './pages/Overview'
 import TranscriptDetailPage from './pages/TranscriptDetail'
 import Transcripts from './pages/Transcripts'
 import UploadPage from './pages/Upload'
@@ -15,7 +15,7 @@ import UsageTrends from './pages/UsageTrends'
 function App() {
   if (window.location.pathname === '/invite') return <InvitePage/>
   return <AuthGate><BrowserRouter><AppShell><Routes>
-    <Route path="/" element={<Overview/>}/>
+    <Route path="/" element={<NeedsAttention/>}/>
     <Route path="/transcripts" element={<Transcripts/>}/>
     <Route path="/transcripts/:id" element={<TranscriptDetailPage/>}/>
     <Route path="/incidents" element={<Incidents/>}/>

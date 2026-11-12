@@ -1,6 +1,7 @@
 import { AlertTriangle, RotateCw, SlidersHorizontal, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 
 /** Old-style error box, used by pages not yet rebuilt in #67. */
 export function LegacyErrorState({ message }: { message: string }) { return <div className="empty-state"><AlertTriangle size={26}/><strong>Couldn’t load workspace data</strong><p>{message}. Start the backend at <code>localhost:8000</code> and refresh.</p></div> }
@@ -12,9 +13,9 @@ export function FilteredEmptyState({ onClear }: { onClear: () => void }) {
 // --- #67 design system -------------------------------------------------------
 
 /** Nothing to show: says what is missing and, when there is one, the next step. */
-export function EmptyState({ title, description, action }: { title: string; description?: React.ReactNode; action?: React.ReactNode }) {
+export function EmptyState({ title, description, action, className }: { title: string; description?: React.ReactNode; action?: React.ReactNode; className?: string }) {
   return (
-    <div className="grid justify-items-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center">
+    <div className={cn('grid justify-items-center gap-2 rounded-lg border border-hairline bg-surface px-6 py-12 text-center', className)}>
       <p className="text-base font-bold text-ink">{title}</p>
       {description && <p className="max-w-prose text-sm text-muted-ink">{description}</p>}
       {action && <div className="mt-2">{action}</div>}

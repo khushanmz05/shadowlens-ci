@@ -1,4 +1,4 @@
-import { AlertTriangle, Building2, FileBarChart, FileText, LayoutDashboard, TrendingUp, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Building2, FileBarChart, FileText, Inbox, TrendingUp, type LucideIcon } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useNeedsAttentionCount } from '@/hooks/useNeedsAttentionCount'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,7 @@ import UserBlock from './UserBlock'
 type Item = { to: string; label: string; icon: LucideIcon; end?: boolean; badge?: boolean }
 
 const NAV: Item[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true, badge: true },
+  { to: '/', label: 'Needs attention', icon: Inbox, end: true, badge: true },
   { to: '/transcripts', label: 'Transcripts', icon: FileText },
   { to: '/incidents', label: 'Incidents', icon: AlertTriangle },
   { to: '/trends', label: 'Usage trends', icon: TrendingUp },

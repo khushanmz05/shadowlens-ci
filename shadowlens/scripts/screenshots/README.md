@@ -1,6 +1,6 @@
 # Screenshot harness
 
-Takes full-page screenshots of every dashboard screen (sign-in, Overview,
+Takes full-page screenshots of every dashboard screen (sign-in, Needs attention,
 Transcripts, a transcript, Incidents, Usage trends, Findings report, Upload,
 Organisation) at 1440 px and 390 px wide. Used to compare the UI before and
 after a change (issue #67). No local browser or Node version is needed: it

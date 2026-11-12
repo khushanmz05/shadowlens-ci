@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { Menu, Upload } from 'lucide-react'
-import { NavLink } from 'react-router-dom'
+import { Menu } from 'lucide-react'
 import { useAuth } from '@/auth'
-import { buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
 import Sidebar from './Sidebar'
@@ -44,11 +42,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <main className="min-w-0">
-        <div className="flex justify-end px-4 pt-4 sm:px-8 lg:px-10">
-          <NavLink to="/upload" className={buttonVariants()}>
-            <Upload aria-hidden="true"/>Upload transcripts
-          </NavLink>
-        </div>
         <div key={activeOrganisation?.organisation_id ?? 'none'}>{children}</div>
       </main>
       <Toaster/>

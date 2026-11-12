@@ -73,7 +73,7 @@ try {
     })
 
     const screens = [
-      ['overview', '/'],
+      ['needs-attention', '/'],
       ['transcripts', '/transcripts'],
       ['transcript-detail', firstId == null ? null : `/transcripts/${firstId}`],
       ['incidents', '/incidents'],
