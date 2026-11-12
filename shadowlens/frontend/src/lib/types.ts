@@ -1,0 +1,7 @@
+// Shared API record types (moved from App.tsx).
+import type { Verdict } from '@/components/ReviewPanel'
+
+export type Transcript = { id: string | number; filename: string; uploaded_at?: string; privacy_leak_flag?: boolean; privacy_leak_prob?: number; illegal_request_category?: string; illegal_request_prob?: number; usage_quality_label?: string; usage_metrics?: Metrics; verdict?: Verdict | null }
+export type MetricValue = number | { value?: number | null; unit?: string; definition?: string }
+export type Metrics = { transcript_length?: MetricValue | null; human_content_chars?: number | null; ai_content_chars?: number | null; human_share_percent?: number | null; ai_share_percent?: number | null; tool_calls?: number | null; external_tool_calls?: number | null }
+export type TranscriptDetail = Transcript & { content?: string | null; parsed_entries?: unknown[]; raw_result?: unknown; content_purged_at?: string | null; content_expires_at?: string | null; record_expires_at?: string | null; retention_preset?: string; content_restricted?: boolean; verdict_history?: Verdict[]; permissions?: { read_content: boolean; delete: boolean; review?: boolean } }

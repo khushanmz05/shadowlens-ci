@@ -2,12 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Building2, Check, Copy, Link2, Plus, Trash2, UserMinus, Users } from 'lucide-react'
 import { useAuth } from '../auth'
+import { sendJson } from '@/lib/api'
 
 // Organisation management (issue #55): details, members and roles of the
 // active organisation, plus creating a new one. The backend enforces every
 // rule (admin only, last admin); this page only hides what cannot be done.
-
-const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
 type Role = 'admin' | 'manager'
 type OrganisationDetails = {
@@ -31,7 +30,7 @@ function Invitations({ organisationId, organisationName }: { organisationId: num
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
-    request<Invitation[]>(`/organisations/${organisationId}/invitations`).then(setPending).catch(err => setError(err.message))
+    sendJson<Invitation[]>(`/organisations/${organisationId}/invitations`).then(setPending).catch(err => setError(err.message))
   }, [organisationId])
   useEffect(() => { load() }, [load])
 
@@ -41,7 +40,7 @@ function Invitations({ organisationId, organisationName }: { organisationId: num
     setError('')
     setCopied(false)
     try {
-      const created = await request<Invitation & { token: string }>(`/organisations/${organisationId}/invitations`, {
+      const created = await sendJson<Invitation & { token: string }>(`/organisations/${organisationId}/invitations`, {
         method: 'POST',
         body: JSON.stringify({ role, email: email.trim() || null, expires_in_days: days, single_use: singleUse }),
       })
@@ -68,7 +67,7 @@ function Invitations({ organisationId, organisationName }: { organisationId: num
   async function revoke(invitation: Invitation) {
     if (!window.confirm(`Revoke this invitation${invitation.email ? ` for ${invitation.email}` : ''}? The link will stop working.`)) return
     try {
-      await request(`/organisations/${organisationId}/invitations/${invitation.id}`, { method: 'DELETE' })
+      await sendJson(`/organisations/${organisationId}/invitations/${invitation.id}`, { method: 'DELETE' })
       load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not revoke the invitation')
@@ -93,19 +92,6 @@ function Invitations({ organisationId, organisationName }: { organisationId: num
   </div>
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    ...init,
-    headers: init?.body ? { 'Content-Type': 'application/json', ...init.headers } : init?.headers,
-  })
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    const detail = payload?.detail
-    throw new Error(typeof detail === 'string' ? detail : `Request failed (${response.status})`)
-  }
-  return response.status === 204 ? (undefined as T) : response.json()
-}
-
 export function OrganisationPage() {
   const { user, activeOrganisation, refreshUser } = useAuth()
   const navigate = useNavigate()
@@ -121,8 +107,8 @@ export function OrganisationPage() {
     if (organisationId == null) return
     try {
       const [org, list] = await Promise.all([
-        request<OrganisationDetails>(`/organisations/${organisationId}`),
-        request<Member[]>(`/organisations/${organisationId}/members`),
+        sendJson<OrganisationDetails>(`/organisations/${organisationId}`),
+        sendJson<Member[]>(`/organisations/${organisationId}/members`),
       ])
       setDetails(org)
       setName(org.name)
@@ -164,12 +150,12 @@ export function OrganisationPage() {
 
   function rename(event: React.FormEvent) {
     event.preventDefault()
-    run(() => request(`/organisations/${details!.id}`, { method: 'PATCH', body: JSON.stringify({ name }) }), 'Organisation renamed.')
+    run(() => sendJson(`/organisations/${details!.id}`, { method: 'PATCH', body: JSON.stringify({ name }) }), 'Organisation renamed.')
   }
 
   function changeRole(member: Member, role: Role) {
     if (member.user_id === user.id && role === 'manager' && !window.confirm('Step down to manager? You will no longer be able to manage this organisation or read conversation text.')) return
-    run(() => request(`/organisations/${details!.id}/members/${member.user_id}`, { method: 'PUT', body: JSON.stringify({ role }) }), `${member.display_name || member.email} is now ${role}.`)
+    run(() => sendJson(`/organisations/${details!.id}/members/${member.user_id}`, { method: 'PUT', body: JSON.stringify({ role }) }), `${member.display_name || member.email} is now ${role}.`)
   }
 
   function removeMember(member: Member) {
@@ -178,7 +164,7 @@ export function OrganisationPage() {
       ? `Leave ${details!.name}? You will lose access to its transcripts and findings.`
       : `Remove ${member.display_name || member.email} from ${details!.name}? Transcripts they uploaded stay with the organisation.`
     if (!window.confirm(question)) return
-    run(() => request(`/organisations/${details!.id}/members/${member.user_id}`, { method: 'DELETE' }), self ? `You left ${details!.name}.` : 'Member removed.')
+    run(() => sendJson(`/organisations/${details!.id}/members/${member.user_id}`, { method: 'DELETE' }), self ? `You left ${details!.name}.` : 'Member removed.')
   }
 
   async function deleteOrganisation() {
@@ -191,7 +177,7 @@ export function OrganisationPage() {
     setBusy(true)
     setError('')
     try {
-      const result = await request<{ deleted_transcripts: number }>(`/organisations/${details!.id}`, { method: 'DELETE' })
+      const result = await sendJson<{ deleted_transcripts: number }>(`/organisations/${details!.id}`, { method: 'DELETE' })
       await refreshUser()
       window.alert(`"${details!.name}" was deleted, along with ${result.deleted_transcripts} transcript${result.deleted_transcripts === 1 ? '' : 's'}.`)
       navigate('/')
@@ -239,7 +225,7 @@ export function NewOrganisationPage() {
     setBusy(true)
     setError('')
     try {
-      const created = await request<{ id: number }>('/organisations', { method: 'POST', body: JSON.stringify({ name }) })
+      const created = await sendJson<{ id: number }>('/organisations', { method: 'POST', body: JSON.stringify({ name }) })
       await refreshUser()
       setActiveOrganisation(created.id)
       navigate('/organisation')

@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
 import { TablePager, useDataTable, type Features } from '../components/DataTable'
 import { downloadFile } from '../auth'
+import { getJson } from '@/lib/api'
 
-const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 type Transcript = { id: string | number; filename: string; privacy_leak_flag?: boolean; privacy_leak_prob?: number; illegal_request_category?: string; illegal_request_prob?: number; usage_quality_label?: string; verdict?: { verdict: string } | null }
 type Finding = Transcript & { incidentMatch: boolean }
 
@@ -26,8 +26,8 @@ export default function FindingsReport() {
   const [error, setError] = useState('')
   useEffect(() => {
     Promise.all([
-      fetch(`${API}/transcripts`).then(response => response.json()),
-      fetch(`${API}/incidents`).then(response => response.json()),
+      getJson<Transcript[]>('/transcripts'),
+      getJson<Transcript[]>('/incidents'),
     ]).then(([all, flagged]) => { setTranscripts(all); setIncidents(flagged) }).catch(() => setError('Report data is unavailable'))
   }, [])
 

@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react'
+import { sendJson } from '@/lib/api'
 
 // Review verdicts (issue #69). Organisation admins confirm an incident or mark
 // a false alarm; everyone sees the current verdict and its history. Notes are
 // left out by the API for users who may not read conversation text.
-
-const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
 export type VerdictValue = 'confirmed' | 'false_alarm'
 export type Verdict = { verdict: VerdictValue; note?: string | null; decided_by_user_id: number | null; decided_by_name: string | null; decided_at: string }
@@ -37,13 +36,10 @@ export default function ReviewPanel<T>({ transcriptId, verdict, history, canRevi
     setBusy(value)
     setError('')
     try {
-      const response = await fetch(`${API}/transcripts/${transcriptId}/verdict`, {
+      const payload = await sendJson<T>(`/transcripts/${transcriptId}/verdict`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ verdict: value, note: note.trim() || null }),
       })
-      const payload = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(typeof payload?.detail === 'string' ? payload.detail : `Saving the verdict failed (${response.status})`)
       setNote('')
       onSaved(payload)
     } catch (err) {

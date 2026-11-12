@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, BarChart3, ChevronRight, FileText, Info, ShieldQuestion } from 'lucide-react'
 import DataTable, { type Features } from '../components/DataTable'
 import type { ColumnDef } from '@tanstack/react-table'
+import { getJson } from '@/lib/api'
 
-const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
 type Bucket = 'day' | 'week' | 'month'
 type Grouping = 'none' | 'team' | 'user'
@@ -99,11 +99,7 @@ export default function UsageTrends() {
   useEffect(() => {
     let cancelled = false
     const key = `${bucket}:${groupBy}`
-    fetch(`${API}/trends/usage-quality?bucket=${bucket}&group_by=${groupBy}`)
-      .then(async response => {
-        if (!response.ok) throw new Error(`Request failed (${response.status})`)
-        return response.json()
-      })
+    getJson<Trends>(`/trends/usage-quality?bucket=${bucket}&group_by=${groupBy}`)
       .then((payload: Trends) => { if (!cancelled) setSettled({ requestKey: key, data: payload, error: '' }) })
       .catch((err: Error) => { if (!cancelled) setSettled({ requestKey: key, data: null, error: err.message }) })
     return () => { cancelled = true }
