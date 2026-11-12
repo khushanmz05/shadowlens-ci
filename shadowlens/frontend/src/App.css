@@ -153,6 +153,42 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 @media(max-width:850px){.topbar-actions{width:100%;justify-content:space-between}.user-meta{display:none}.user-menu{padding-left:0;border-left:0}}
 
 /* --- Access control (issue #18) --- */
-.upload-org{display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:0 12px;margin-bottom:14px}
+.upload-org{display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:14px;color:var(--muted)}
 .upload-org span{font-size:10px;font-weight:750;color:var(--muted);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
-.upload-org select{flex:1;border:0;background:none;outline:0;padding:10px 0;font-size:12px;color:var(--ink);font-family:inherit;min-width:0}
+.upload-org strong{font-size:12px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Organisation switcher and management (issue #55) */
+.org-switcher select{display:block;width:100%;box-sizing:border-box;background:#14264a;color:#fff;border:1px solid #2c4472;border-radius:7px;padding:7px 8px;font-size:12px;font-weight:700;font-family:inherit;outline:0}
+.org-switcher select:focus{border-color:#5b80e8}
+.org-switcher .org-new{display:inline-flex;align-items:center;gap:5px;margin-top:10px;color:#9fb5e2;font-size:10px;font-weight:700;text-decoration:none;padding:0}
+.org-switcher .org-new:hover{color:#fff}
+.org-switcher > span:not(.sidebar-label){display:block;color:#8294b3;font-size:10px;margin-top:6px}
+.org-page .panel h3{display:flex;align-items:center;gap:7px}
+.org-message{display:flex;align-items:center;gap:6px}
+.org-notice{background:#ecfbf4;color:#208b5d;border-radius:7px;padding:10px;font-size:11px;margin-bottom:14px}
+.org-rename{display:flex;gap:10px}
+.org-rename input{flex:1;min-width:0;border:1px solid var(--line);background:#f8fafc;border-radius:8px;padding:10px 12px;font-size:13px;color:var(--ink);font-family:inherit;outline:0}
+.org-rename input:focus{border-color:var(--blue);background:#fff}
+.org-rename button:disabled{opacity:.5}
+.member-list{display:grid}
+.member-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.member-row:first-child{border-top:0}
+.member-meta{flex:1;min-width:0}
+.member-meta strong,.member-meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.member-meta strong{font-size:12px}
+.member-meta em{font-style:normal;color:var(--muted);font-weight:500}
+.member-meta small{color:var(--muted);font-size:10px;margin-top:2px}
+.member-row select{border:1px solid var(--line);background:#fff;border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;color:var(--ink)}
+.member-row select:disabled{opacity:.6}
+.member-remove{border:1px solid var(--line);background:#fff;color:#be5358;border-radius:7px;padding:6px 8px;display:grid;place-items:center}
+.member-remove:hover:not(:disabled){background:#fff0f0;border-color:#f3c7c9}
+.member-remove:disabled{opacity:.35;color:var(--muted)}
+.pill.role-admin{color:#3569f3;background:#eef2ff;text-transform:capitalize}
+.pill.role-manager{color:#5b6b82;background:#f1f4f8;text-transform:capitalize}
+.org-hint{color:var(--muted);font-size:11px;margin:14px 0 0}
+.danger-zone{border-color:#f3c7c9}
+.danger-zone p{color:var(--muted);font-size:12px;line-height:1.6;margin:0 0 14px}
+.org-empty-action{margin-top:12px}
+.org-create .primary-button{margin-top:6px}
+.upload-wrap .form-error a{color:inherit;font-weight:700}
+@media(max-width:600px){.sidebar-context.org-switcher{display:block;margin:12px 0 0}.org-rename{flex-direction:column}}

@@ -171,11 +171,26 @@ Every rule is enforced in the backend (`backend/app/access.py`).
 | Read raw conversation text | ✅ | ❌ |
 | Delete transcripts | ✅ | ❌ |
 | Run the retention purge, set users' retention presets | ✅ | ❌ |
+| See the organisation's members | ✅ | ✅ |
+| Rename or delete the organisation, change roles, remove members | ✅ | ❌ |
 
 Managers see findings but not conversations, following
-`docs/legal_consent.md`. Users in several organisations choose one when
-uploading. Transcripts uploaded before access control existed were assigned
-to the `ShadowLens` organisation once, on upgrade.
+`docs/legal_consent.md`. Transcripts uploaded before access control existed
+were assigned to the `ShadowLens` organisation once, on upgrade.
+
+**Managing organisations** (sidebar → *Organisation*):
+
+- Any signed-in user can create an organisation and becomes its admin.
+- The sidebar switcher picks the *active organisation*. The dashboard sends it
+  as the `X-Organisation-Id` header, and the backend checks the membership and
+  scopes all data and uploads to it. API clients that omit the header see all
+  of their organisations.
+- An organisation always keeps at least one admin: the last admin cannot be
+  demoted or removed.
+- Deleting an organisation permanently deletes all of its transcripts and
+  findings and removes its members (their accounts are kept).
+- Adding members comes with invitations (#57); until then, use
+  `python -m app.create_admin --organisation <name>`.
 
 ## API endpoints
 
@@ -188,6 +203,11 @@ to the `ShadowLens` organisation once, on upgrade.
 - `POST /api/transcripts` — upload one transcript
 - `POST /api/transcripts/bulk` — upload multiple transcripts
 - `GET /api/upload-limits` — current upload limits (size, file count, types)
+- `POST /api/organisations` — create an organisation (you become its admin)
+- `GET /api/organisations/{id}` — organisation details, your role, counts
+- `PATCH /api/organisations/{id}` / `DELETE /api/organisations/{id}` — rename / delete (admin)
+- `GET /api/organisations/{id}/members` — list members
+- `PUT /api/organisations/{id}/members/{user_id}` / `DELETE …` — change role / remove (admin)
 - `DELETE /api/transcripts/{id}` — delete a transcript and its findings
 - `GET /api/retention` — retention presets and periods
 - `POST /api/retention/purge` — apply the retention policy now
