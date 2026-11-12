@@ -189,8 +189,18 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
   demoted or removed.
 - Deleting an organisation permanently deletes all of its transcripts and
   findings and removes its members (their accounts are kept).
-- Adding members comes with invitations (#57); until then, use
-  `python -m app.create_admin --organisation <name>`.
+- **Inviting people** (Organisation page → *Invitations*, admins only):
+  - Choose a role, optionally restrict the invitation to one email address,
+    and set the expiry (1–30 days, default 7) and single or multiple use.
+  - Copy the link and send it yourself: it is shown only once, and email
+    sending is not built yet (`invitations.deliver()` is the hook for it).
+  - The invitee opens the link and either creates an account or signs in to
+    an existing one.
+  - Pending invitations can be revoked. Expired, revoked and used links are
+    refused with a clear message.
+  - The token is in the URL fragment (`/invite#…`), which browsers never send
+    to the server, so it never appears in access logs; the database stores
+    only its SHA-256 hash.
 
 ## API endpoints
 
@@ -208,6 +218,10 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
 - `PATCH /api/organisations/{id}` / `DELETE /api/organisations/{id}` — rename / delete (admin)
 - `GET /api/organisations/{id}/members` — list members
 - `PUT /api/organisations/{id}/members/{user_id}` / `DELETE …` — change role / remove (admin)
+- `POST` / `GET /api/organisations/{id}/invitations`, `DELETE …/invitations/{id}` — create, list pending, revoke (admin)
+- `POST /api/invitations/lookup` — what an invitation is for (public; token in the body)
+- `POST /api/invitations/register` — create an account from an invitation and sign in (public)
+- `POST /api/invitations/accept` — join with the signed-in account
 - `DELETE /api/transcripts/{id}` — delete a transcript and its findings
 - `GET /api/retention` — retention presets and periods
 - `POST /api/retention/purge` — apply the retention policy now

@@ -1,4 +1,5 @@
 import asyncio
+import datetime
 import logging
 from pathlib import Path
 from typing import Literal
@@ -15,7 +16,7 @@ from pydantic import BaseModel
 
 from . import (
     access, auth, db, classify, parsers, usage_metrics, trends, filters, validation,
-    retention, report_pdf,
+    retention, report_pdf, invitations,
 )
 
 # uvicorn.error is the logger uvicorn prints, so purge results show in the logs.
@@ -430,6 +431,141 @@ def transcript_report_pdf(transcript_id: int, user: dict = Depends(access.curren
     )
 
 
+# --- invitations (issue #57) -----------------------------------------------
+
+class InvitationCreate(BaseModel):
+    role: Literal["admin", "manager"] = "manager"
+    email: str | None = None
+    expires_in_days: int = invitations.DEFAULT_EXPIRY_DAYS
+    single_use: bool = True
+
+
+def _public_invitation(invitation: dict) -> dict:
+    """Invitation fields an admin may see (never the token or its hash)."""
+    return {
+        key: invitation[key]
+        for key in ("id", "role", "email", "single_use", "use_count", "created_by_name",
+                    "created_at", "expires_at", "last_used_at")
+    }
+
+
+@app.post("/api/organisations/{organisation_id}/invitations", status_code=201)
+def create_invitation(
+    organisation_id: int, body: InvitationCreate, user: dict = Depends(access.current_user)
+):
+    """Create an invitation link. The token is returned once, here, and only
+    its hash is stored; the frontend builds the link `/invite#<token>`."""
+    _require_organisation_admin(user, organisation_id)
+    if not 1 <= body.expires_in_days <= invitations.MAX_EXPIRY_DAYS:
+        raise HTTPException(422, f"Expiry must be 1 to {invitations.MAX_EXPIRY_DAYS} days")
+    email = invitations.normalise_email(body.email)
+    if email is not None and ("@" not in email or len(email) > 254):
+        raise HTTPException(422, "Enter a valid email address, or leave it empty")
+
+    token = invitations.new_token()
+    invitation = db.create_invitation(
+        organisation_id, invitations.token_hash(token), body.role, email, body.single_use,
+        invitations.now() + datetime.timedelta(days=body.expires_in_days), user["id"],
+    )
+    emailed = invitations.deliver(invitation, token) if email else False
+    return {**_public_invitation(invitation), "token": token, "emailed": emailed}
+
+
+@app.get("/api/organisations/{organisation_id}/invitations")
+def list_invitations(organisation_id: int, user: dict = Depends(access.current_user)):
+    """Pending invitations (not expired, revoked or used up)."""
+    _require_organisation_admin(user, organisation_id)
+    at = invitations.now()
+    return [
+        _public_invitation(invitation)
+        for invitation in db.list_invitations(organisation_id)
+        if invitations.status(invitation, at) == "pending"
+    ]
+
+
+@app.delete("/api/organisations/{organisation_id}/invitations/{invitation_id}", status_code=204)
+def revoke_invitation(
+    organisation_id: int, invitation_id: int, user: dict = Depends(access.current_user)
+):
+    _require_organisation_admin(user, organisation_id)
+    if not db.revoke_invitation(organisation_id, invitation_id):
+        raise HTTPException(404, "Invitation not found")
+    return Response(status_code=204)
+
+
+class InvitationToken(BaseModel):
+    token: str
+
+
+def _invitation_error(error: invitations.InvitationError) -> HTTPException:
+    return HTTPException(error.status, {"reason": error.reason, "message": error.message})
+
+
+@app.post("/api/invitations/lookup")
+def lookup_invitation(body: InvitationToken):
+    """What an invitation link is for, so the invitee can decide (public).
+    Unusable links answer with the reason (expired, revoked, used…)."""
+    invitation = db.get_invitation_by_token_hash(invitations.token_hash(body.token))
+    try:
+        if invitation is None:
+            raise invitations.InvitationError("invalid")
+        state = invitations.status(invitation, invitations.now())
+        if state != "pending":
+            raise invitations.InvitationError(state)
+    except invitations.InvitationError as error:
+        raise _invitation_error(error)
+    return {
+        "organisation_id": invitation["organisation_id"],
+        "organisation_name": invitation["organisation_name"],
+        "role": invitation["role"],
+        "email": invitation["email"],
+        "expires_at": invitation["expires_at"],
+        "invited_by": invitation["created_by_name"],
+    }
+
+
+@app.post("/api/invitations/accept")
+def accept_invitation(body: InvitationToken, user: dict = Depends(access.current_user)):
+    """Join the organisation with the signed-in account."""
+    try:
+        invitation = db.accept_invitation(
+            invitations.token_hash(body.token), user["id"], invitations.now()
+        )
+    except invitations.InvitationError as error:
+        raise _invitation_error(error)
+    return {"organisation_id": invitation["organisation_id"], "role": invitation["role"]}
+
+
+class InvitationRegistration(BaseModel):
+    token: str
+    email: str
+    display_name: str
+    password: str
+
+
+@app.post("/api/invitations/register")
+def register_with_invitation(body: InvitationRegistration):
+    """Create an account from an invitation and sign in (public)."""
+    email = body.email.strip()
+    name = " ".join(body.display_name.split())
+    if "@" not in email or len(email) > 254:
+        raise HTTPException(422, "Enter a valid email address")
+    if not 1 <= len(name) <= 100:
+        raise HTTPException(422, "Enter your name (up to 100 characters)")
+    try:
+        auth.check_password_strength(body.password)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+    try:
+        user_id, _ = db.register_with_invitation(
+            invitations.token_hash(body.token), email, name,
+            auth.hash_password(body.password), invitations.now(),
+        )
+    except invitations.InvitationError as error:
+        raise _invitation_error(error)
+    return _signed_in_response(db.get_user_profile(user_id))
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str
@@ -448,6 +584,11 @@ def login(credentials: LoginRequest, request: Request):
         raise HTTPException(401, "Invalid email or password")
 
     auth.clear_failures(credentials.email, client_ip)
+    return _signed_in_response(user)
+
+
+def _signed_in_response(user: dict) -> JSONResponse:
+    """Start a session for the user and return their profile with the cookie."""
     token, expires_at = auth.create_session(user["id"])
     response = JSONResponse(user)
     response.set_cookie(

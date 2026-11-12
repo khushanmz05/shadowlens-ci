@@ -53,6 +53,11 @@ function storeOrganisationId(organisationId: number | null) {
   }
 }
 
+/** Make an organisation the active one on the next page load (e.g. after joining it). */
+export function rememberOrganisation(organisationId: number) {
+  storeOrganisationId(organisationId)
+}
+
 /** The stored choice if it is still one of the user's organisations, else their first. */
 function pickOrganisation(user: User | null): number | null {
   if (!user || user.memberships.length === 0) return null

@@ -10,6 +10,7 @@ import json
 import datetime
 import os
 
+from . import invitations as invitation_rules
 from . import retention
 
 
@@ -157,6 +158,27 @@ def init_db():
         """)
 
         _create_parsed_entries_table(conn)
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS invitations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                organisation_id INTEGER NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                role TEXT NOT NULL CHECK (role IN ('admin', 'manager')),
+                email TEXT,
+                single_use INTEGER NOT NULL DEFAULT 1,
+                use_count INTEGER NOT NULL DEFAULT 0,
+                created_by_user_id INTEGER,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                last_used_at TEXT,
+                FOREIGN KEY (organisation_id)
+                    REFERENCES organisations(id) ON DELETE CASCADE,
+                FOREIGN KEY (created_by_user_id)
+                    REFERENCES users(id) ON DELETE SET NULL
+            )
+        """)
 
         conn.execute("""
             CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -933,5 +955,157 @@ def remove_member(organisation_id: int, user_id: int) -> bool:
         )
         conn.commit()
         return True
+    finally:
+        conn.close()
+
+
+# --- invitations (issue #57) ----------------------------------------------
+
+_INVITATION_COLUMNS = (
+    "id", "organisation_id", "organisation_name", "role", "email", "single_use",
+    "use_count", "created_by_user_id", "created_by_name", "created_at",
+    "expires_at", "revoked_at", "last_used_at",
+)
+_INVITATION_SELECT = """
+    SELECT i.id, i.organisation_id, o.name, i.role, i.email, i.single_use,
+           i.use_count, i.created_by_user_id,
+           COALESCE(u.display_name, u.email), i.created_at, i.expires_at,
+           i.revoked_at, i.last_used_at
+    FROM invitations AS i
+    JOIN organisations AS o ON o.id = i.organisation_id
+    LEFT JOIN users AS u ON u.id = i.created_by_user_id
+"""
+
+
+def _invitation(row) -> dict | None:
+    if row is None:
+        return None
+    invitation = dict(zip(_INVITATION_COLUMNS, row))
+    invitation["single_use"] = bool(invitation["single_use"])
+    return invitation
+
+
+def create_invitation(
+    organisation_id: int, token_hash: str, role: str, email: str | None,
+    single_use: bool, expires_at, created_by_user_id: int,
+) -> dict:
+    conn = get_conn()
+    try:
+        invitation_id = conn.execute(
+            """
+            INSERT INTO invitations (organisation_id, token_hash, role, email,
+                single_use, created_by_user_id, created_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (organisation_id, token_hash, role, email, int(single_use),
+             created_by_user_id, _utc_now_iso(), expires_at.isoformat()),
+        ).lastrowid
+        conn.commit()
+        return _invitation(conn.execute(
+            _INVITATION_SELECT + " WHERE i.id = ?", (invitation_id,)
+        ).fetchone())
+    finally:
+        conn.close()
+
+
+def list_invitations(organisation_id: int) -> list:
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            _INVITATION_SELECT + " WHERE i.organisation_id = ? ORDER BY i.created_at DESC, i.id DESC",
+            (organisation_id,),
+        ).fetchall()
+        return [_invitation(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def get_invitation_by_token_hash(token_hash: str) -> dict | None:
+    conn = get_conn()
+    try:
+        return _invitation(conn.execute(
+            _INVITATION_SELECT + " WHERE i.token_hash = ?", (token_hash,)
+        ).fetchone())
+    finally:
+        conn.close()
+
+
+def revoke_invitation(organisation_id: int, invitation_id: int) -> bool:
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "UPDATE invitations SET revoked_at = ?"
+            " WHERE id = ? AND organisation_id = ? AND revoked_at IS NULL",
+            (_utc_now_iso(), invitation_id, organisation_id),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def _consume_invitation(conn, token_hash: str, email: str, at) -> dict:
+    """Validate an invitation inside the caller's write transaction (so two
+    people cannot both use a single-use link) and count one use."""
+    error = invitation_rules.InvitationError
+    invitation = _invitation(conn.execute(
+        _INVITATION_SELECT + " WHERE i.token_hash = ?", (token_hash,)
+    ).fetchone())
+    if invitation is None:
+        raise error("invalid")
+    state = invitation_rules.status(invitation, at)
+    if state != "pending":
+        raise error(state)
+    if invitation["email"] and invitation["email"] != email.strip().lower():
+        raise error("email_mismatch")
+    conn.execute(
+        "UPDATE invitations SET use_count = use_count + 1, last_used_at = ? WHERE id = ?",
+        (at.isoformat(), invitation["id"]),
+    )
+    return invitation
+
+
+def accept_invitation(token_hash: str, user_id: int, at) -> dict:
+    """Add an existing user to the invitation's organisation."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        email = conn.execute("SELECT email FROM users WHERE id = ?", (user_id,)).fetchone()[0]
+        invitation = _consume_invitation(conn, token_hash, email, at)
+        if _member_role(conn, invitation["organisation_id"], user_id) is not None:
+            raise invitation_rules.InvitationError("already_member")
+        conn.execute(
+            "INSERT INTO organisation_memberships (user_id, organisation_id, role) VALUES (?, ?, ?)",
+            (user_id, invitation["organisation_id"], invitation["role"]),
+        )
+        conn.commit()
+        return invitation
+    finally:
+        conn.close()
+
+
+def register_with_invitation(
+    token_hash: str, email: str, display_name: str, password_hash: str,
+    at,
+) -> tuple[int, dict]:
+    """Create an account and its membership in one transaction."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        invitation = _consume_invitation(conn, token_hash, email, at)
+        if conn.execute(
+            "SELECT 1 FROM users WHERE lower(email) = lower(?)", (email.strip(),)
+        ).fetchone():
+            raise invitation_rules.InvitationError("account_exists")
+        user_id = conn.execute(
+            "INSERT INTO users (email, display_name, created_at, password_hash) VALUES (?, ?, ?, ?)",
+            (email.strip(), display_name, at.isoformat(), password_hash),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO organisation_memberships (user_id, organisation_id, role) VALUES (?, ?, ?)",
+            (user_id, invitation["organisation_id"], invitation["role"]),
+        )
+        conn.commit()
+        return user_id, invitation
     finally:
         conn.close()
