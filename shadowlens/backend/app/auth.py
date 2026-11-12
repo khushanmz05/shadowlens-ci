@@ -22,7 +22,11 @@ from fastapi import HTTPException, Request
 from . import db
 
 SESSION_COOKIE = "shadowlens_session"
-PUBLIC_PATHS = {"/api/health", "/api/auth/login", "/api/auth/logout"}
+PUBLIC_PATHS = {
+    "/api/health", "/api/auth/login", "/api/auth/logout",
+    # Invitation links work before the invitee has an account (#57).
+    "/api/invitations/lookup", "/api/invitations/register",
+}
 
 # scrypt cost parameters (~16 MB memory per hash); stored with each hash so
 # they can be raised later without invalidating existing passwords.

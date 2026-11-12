@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, Building2, Plus, Trash2, UserMinus, Users } from 'lucide-react'
+import { AlertTriangle, Building2, Check, Copy, Link2, Plus, Trash2, UserMinus, Users } from 'lucide-react'
 import { useAuth } from '../auth'
 
 // Organisation management (issue #55): details, members and roles of the
@@ -15,6 +15,83 @@ type OrganisationDetails = {
   role: Role; permissions: { manage_organisation: boolean }
 }
 type Member = { user_id: number; email: string; display_name: string | null; role: Role }
+type Invitation = { id: number; role: Role; email: string | null; single_use: boolean; use_count: number; created_by_name: string | null; created_at: string; expires_at: string }
+const formatDate = (value: string) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** Admin panel: create invitation links, copy the new one, revoke pending ones (issue #57). */
+function Invitations({ organisationId, organisationName }: { organisationId: number; organisationName: string }) {
+  const [pending, setPending] = useState<Invitation[]>([])
+  const [role, setRole] = useState<Role>('manager')
+  const [email, setEmail] = useState('')
+  const [days, setDays] = useState(7)
+  const [singleUse, setSingleUse] = useState(true)
+  const [link, setLink] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(() => {
+    request<Invitation[]>(`/organisations/${organisationId}/invitations`).then(setPending).catch(err => setError(err.message))
+  }, [organisationId])
+  useEffect(() => { load() }, [load])
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setCopied(false)
+    try {
+      const created = await request<Invitation & { token: string }>(`/organisations/${organisationId}/invitations`, {
+        method: 'POST',
+        body: JSON.stringify({ role, email: email.trim() || null, expires_in_days: days, single_use: singleUse }),
+      })
+      // The token goes in the fragment so it never reaches server logs.
+      setLink(`${window.location.origin}/invite#${created.token}`)
+      setEmail('')
+      load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the invitation')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      setError('Copy failed. Select the link and copy it manually.')
+    }
+  }
+
+  async function revoke(invitation: Invitation) {
+    if (!window.confirm(`Revoke this invitation${invitation.email ? ` for ${invitation.email}` : ''}? The link will stop working.`)) return
+    try {
+      await request(`/organisations/${organisationId}/invitations/${invitation.id}`, { method: 'DELETE' })
+      load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not revoke the invitation')
+    }
+  }
+
+  return <div className="panel"><div className="panel-heading"><h3><Link2 size={14}/> Invitations</h3><span className="muted">Invite people to {organisationName}</span></div>
+    <form className="invite-form" onSubmit={create}>
+      <label><span>Role</span><select value={role} onChange={e => setRole(e.target.value as Role)}><option value="manager">Manager</option><option value="admin">Admin</option></select></label>
+      <label className="invite-email"><span>Email (optional)</span><input type="email" value={email} placeholder="Anyone with the link" onChange={e => setEmail(e.target.value)}/></label>
+      <label><span>Expires in</span><select value={days} onChange={e => setDays(Number(e.target.value))}><option value={1}>1 day</option><option value={7}>7 days</option><option value={14}>14 days</option><option value={30}>30 days</option></select></label>
+      <label className="invite-check"><input type="checkbox" checked={singleUse} onChange={e => setSingleUse(e.target.checked)}/><span>Single use</span></label>
+      <button className="upload-button" disabled={busy}><Plus size={14}/>{busy ? 'Creating…' : 'Create link'}</button>
+    </form>
+    {error && <div className="form-error org-message"><AlertTriangle size={13}/> {error}</div>}
+    {link && <div className="invite-link"><p>Copy this link now and send it to the person you are inviting. For security it is not shown again.</p><div><input readOnly value={link} onFocus={e => e.target.select()} aria-label="Invitation link"/><button type="button" className="upload-button" onClick={copy}>{copied ? <><Check size={14}/>Copied</> : <><Copy size={14}/>Copy</>}</button></div></div>}
+    <div className="member-list invite-list">{pending.length === 0 ? <p className="org-hint">No pending invitations.</p> : pending.map(invitation => <div className="member-row" key={invitation.id}>
+      <span className={`pill ${invitation.role === 'admin' ? 'role-admin' : 'role-manager'}`}>{invitation.role}</span>
+      <div className="member-meta"><strong>{invitation.email ?? 'Anyone with the link'}</strong><small>{invitation.single_use ? 'Single use' : `Reusable · used ${invitation.use_count} time${invitation.use_count === 1 ? '' : 's'}`} · expires {formatDate(invitation.expires_at)}{invitation.created_by_name ? ` · by ${invitation.created_by_name}` : ''}</small></div>
+      <button type="button" className="member-remove" onClick={() => revoke(invitation)} aria-label="Revoke invitation" title="Revoke invitation"><Trash2 size={15}/></button>
+    </div>)}</div>
+  </div>
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API}${path}`, {
@@ -141,8 +218,10 @@ export function OrganisationPage() {
           {isAdmin && <button type="button" className="member-remove" disabled={busy || lastAdmin} title={lastAdmin ? 'An organisation must keep at least one admin' : member.user_id === user.id ? 'Leave organisation' : 'Remove member'} aria-label={`Remove ${member.email}`} onClick={() => removeMember(member)}><UserMinus size={15}/></button>}
         </div>
       })}</div>
-      <p className="org-hint">New members join through invitations, coming in a later release. An organisation always keeps at least one admin.</p>
+      <p className="org-hint">An organisation always keeps at least one admin.</p>
     </div>
+
+    {isAdmin && <Invitations organisationId={details.id} organisationName={details.name}/>}
 
     {isAdmin && <div className="panel danger-zone"><div className="panel-heading"><h3>Delete organisation</h3></div><p>Permanently deletes <strong>{details.transcript_count} transcript{details.transcript_count === 1 ? '' : 's'}</strong> with their conversation text, findings and metrics, and removes all {details.member_count} member{details.member_count === 1 ? '' : 's'}. User accounts themselves are kept. This cannot be undone.</p><button type="button" className="danger-button" onClick={deleteOrganisation} disabled={busy}><Trash2 size={15}/>Delete organisation</button></div>}
   </section>
