@@ -1,5 +1,4 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import './App.css'
 import { AuthGate } from './auth'
 import AppShell from './components/layout/AppShell'
 import FindingsReport from './pages/FindingsReport'

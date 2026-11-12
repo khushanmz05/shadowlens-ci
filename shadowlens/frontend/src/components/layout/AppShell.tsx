@@ -29,7 +29,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger
             aria-label="Open menu"
-            className="grid size-10 cursor-pointer place-items-center rounded-lg outline-none hover:bg-shell-hover focus-visible:ring-2 focus-visible:ring-white"
+            className="grid size-10 cursor-pointer place-items-center rounded-lg outline-none hover:bg-shell-hover focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-shell"
           >
             <Menu aria-hidden="true" size={20}/>
           </SheetTrigger>

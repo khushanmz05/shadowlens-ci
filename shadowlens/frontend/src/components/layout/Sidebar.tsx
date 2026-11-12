@@ -31,7 +31,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             end={end}
             onClick={onNavigate}
             className={({ isActive }) => cn(
-              'flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-white',
+              'flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-shell',
               isActive ? 'bg-white font-bold text-shell' : 'text-shell-ink hover:bg-shell-hover hover:text-white',
             )}
           >

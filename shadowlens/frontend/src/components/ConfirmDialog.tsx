@@ -24,23 +24,35 @@ export function ConfirmDialog({ title, description, confirmLabel, destructive = 
   const [open, setOpen] = useState(false)
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const blocked = requireText != null && typed !== requireText
 
+  // Every close (cancel, Escape, success) starts the next opening clean.
+  function changeOpen(next: boolean) {
+    setOpen(next)
+    if (!next) { setTyped(''); setError('') }
+  }
+
   async function confirm() {
-    if (blocked) return
+    if (blocked || busy) return
     setBusy(true)
+    setError('')
     try {
       await onConfirm()
-      setOpen(false)
+      changeOpen(false)
+    } catch (err) {
+      // Stay open and say what went wrong, e.g. "The last admin cannot leave".
+      setError(err instanceof Error ? err.message : 'That did not work. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={next => { setOpen(next); if (!next) setTyped('') }}>
+    <AlertDialog open={open} onOpenChange={changeOpen}>
       <AlertDialogTrigger render={trigger}/>
       <AlertDialogContent>
+        <form className="contents" onSubmit={event => { event.preventDefault(); confirm() }}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
@@ -51,12 +63,14 @@ export function ConfirmDialog({ title, description, confirmLabel, destructive = 
             <Input value={typed} onChange={event => setTyped(event.target.value)} autoComplete="off"/>
           </label>
         )}
+        {error && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{error}</p>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant={destructive ? 'destructive' : 'default'} disabled={blocked || busy} onClick={event => { event.preventDefault(); confirm() }}>
+          <AlertDialogAction type="submit" variant={destructive ? 'destructive' : 'default'} disabled={blocked || busy}>
             {busy ? 'Working…' : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
+        </form>
       </AlertDialogContent>
     </AlertDialog>
   )

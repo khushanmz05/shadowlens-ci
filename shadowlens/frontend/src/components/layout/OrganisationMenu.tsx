@@ -40,7 +40,7 @@ export function OrganisationMenu({ onNavigate }: { onNavigate?: () => void }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Organisation: ${activeOrganisation.organisation_name}. Change organisation`}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-shell-hover px-3 py-2.5 text-left text-sm outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-shell-hover px-3 py-2.5 text-left text-sm outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-shell"
       >
         <span className="min-w-0">
           <span className="block truncate font-bold text-white">{activeOrganisation.organisation_name}</span>
