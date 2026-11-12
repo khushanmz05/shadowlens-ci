@@ -118,7 +118,7 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 /* --- Sign-in (issue #54) --- */
 .auth-screen{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:var(--bg)}
 .auth-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:38px;width:100%;max-width:400px;box-shadow:0 8px 24px rgba(29,48,84,.05)}
-.auth-logo{display:block;width:170px;height:auto;margin-bottom:26px}
+.auth-logo{display:flex;width:max-content;margin-bottom:26px;color:#12324a;font-size:22px}
 .auth-card h1{font-size:23px;margin:8px 0 4px}
 .auth-card p{color:var(--legacy-muted);font-size:12px;margin:0 0 22px;line-height:1.5}
 .auth-field{display:block;margin-bottom:14px}
