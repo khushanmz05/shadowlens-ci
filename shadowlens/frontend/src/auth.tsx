@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, LogIn } from 'lucide-react'
+import Logo from './components/Logo'
 
 // Sign-in for the dashboard (issue #54). The session lives in an HTTP-only
 // cookie set by the backend, so the frontend never sees or stores the token.
@@ -192,7 +193,7 @@ function LoginPage({ expired, onSignedIn }: { expired: boolean; onSignedIn: (use
   return (
     <main className="auth-screen">
       <form className="auth-card" onSubmit={submit}>
-        <img src="/shadowlens-logo.png" alt="ShadowLens" className="auth-logo"/>
+        <Logo size={30} className="auth-logo flex w-max"/>
         <span className="eyebrow">ADMIN ACCESS</span>
         <h1>Sign in</h1>
         <p>Use the account your ShadowLens administrator created for you.</p>

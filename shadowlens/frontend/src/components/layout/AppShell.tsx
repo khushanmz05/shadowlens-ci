@@ -6,6 +6,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
 import Sidebar from './Sidebar'
+import Logo from '@/components/Logo'
 
 /**
  * Dashboard frame (issue #67). From 1024px a 232px slate sidebar beside the
@@ -38,7 +39,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Sidebar onNavigate={() => setMenuOpen(false)}/>
           </SheetContent>
         </Sheet>
-        <span className="font-bold">ShadowLens</span>
+        <Logo size={22}/>
         <span className="min-w-0 truncate text-sm text-shell-ink">{organisationName}</span>
       </div>
 

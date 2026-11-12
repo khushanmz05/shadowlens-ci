@@ -2,6 +2,7 @@ import { AlertTriangle, Building2, FileBarChart, FileText, LayoutDashboard, Tren
 import { NavLink } from 'react-router-dom'
 import { useNeedsAttentionCount } from '@/hooks/useNeedsAttentionCount'
 import { cn } from '@/lib/utils'
+import Logo from '@/components/Logo'
 import OrganisationMenu from './OrganisationMenu'
 import UserBlock from './UserBlock'
 
@@ -21,7 +22,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const attention = useNeedsAttentionCount()
   return (
     <div className="flex h-full flex-col gap-6 bg-shell px-3.5 py-5 text-shell-ink">
-      <p className="px-2 text-lg font-bold text-white">ShadowLens</p>
+      <Logo className="px-2 text-lg text-white"/>
       <OrganisationMenu onNavigate={onNavigate}/>
       <nav aria-label="Main" className="grid gap-0.5">
         {NAV.map(({ to, label, icon: Icon, end, badge }) => (

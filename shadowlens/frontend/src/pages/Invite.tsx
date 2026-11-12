@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, LogIn, UserPlus } from 'lucide-react'
 import { rememberOrganisation, type User } from '../auth'
+import Logo from '../components/Logo'
 
 // Accepting an invitation link (issue #57). This page works signed out, so it
 // sits outside <AuthGate>. The token is read from the URL fragment
@@ -103,11 +104,11 @@ export default function InvitePage() {
   if (loading) return <main className="auth-screen"><div className="loading">Checking invitation…</div></main>
 
   if (fatal || !preview) {
-    return <main className="auth-screen"><div className="auth-card"><img src="/shadowlens-logo.png" alt="ShadowLens" className="auth-logo"/><h1>Invitation unavailable</h1><div className="form-error invite-problem"><AlertTriangle size={14}/> {fatal?.message}</div><a className="text-link" href="/">Go to ShadowLens</a></div></main>
+    return <main className="auth-screen"><div className="auth-card"><Logo size={30} className="auth-logo flex w-max"/><h1>Invitation unavailable</h1><div className="form-error invite-problem"><AlertTriangle size={14}/> {fatal?.message}</div><a className="text-link" href="/">Go to ShadowLens</a></div></main>
   }
 
   const expires = new Date(preview.expires_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
-  const intro = <><img src="/shadowlens-logo.png" alt="ShadowLens" className="auth-logo"/><h1>Join {preview.organisation_name}</h1><p>{preview.invited_by ? `${preview.invited_by} invited you` : 'You have been invited'} to join <strong>{preview.organisation_name}</strong> as <strong>{preview.role}</strong>. {ROLE_TEXT[preview.role]}</p><p className="invite-meta">Link valid until {expires}{preview.email ? ` · for ${preview.email}` : ''}</p></>
+  const intro = <><Logo size={30} className="auth-logo flex w-max"/><h1>Join {preview.organisation_name}</h1><p>{preview.invited_by ? `${preview.invited_by} invited you` : 'You have been invited'} to join <strong>{preview.organisation_name}</strong> as <strong>{preview.role}</strong>. {ROLE_TEXT[preview.role]}</p><p className="invite-meta">Link valid until {expires}{preview.email ? ` · for ${preview.email}` : ''}</p></>
   const errorBox = error && <div className="form-error invite-problem"><AlertTriangle size={13}/> {error.message}{error.reason === 'account_exists' && <> <button type="button" className="inline-link" onClick={() => { setMode('signin'); setError(null) }}>Sign in instead</button></>}</div>
 
   if (user) {
