@@ -1,7 +1,7 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import './App.css'
 import { AuthGate } from './auth'
-import Shell from './components/layout/Shell'
+import AppShell from './components/layout/AppShell'
 import FindingsReport from './pages/FindingsReport'
 import Incidents from './pages/Incidents'
 import InvitePage from './pages/Invite'
@@ -15,7 +15,7 @@ import UsageTrends from './pages/UsageTrends'
 // Routes only. The invitation page works signed out, so it stays outside AuthGate.
 function App() {
   if (window.location.pathname === '/invite') return <InvitePage/>
-  return <AuthGate><BrowserRouter><Shell><Routes>
+  return <AuthGate><BrowserRouter><AppShell><Routes>
     <Route path="/" element={<Overview/>}/>
     <Route path="/transcripts" element={<Transcripts/>}/>
     <Route path="/transcripts/:id" element={<TranscriptDetailPage/>}/>
@@ -25,7 +25,7 @@ function App() {
     <Route path="/upload" element={<UploadPage/>}/>
     <Route path="/organisation" element={<OrganisationPage/>}/>
     <Route path="/organisations/new" element={<NewOrganisationPage/>}/>
-  </Routes></Shell></BrowserRouter></AuthGate>
+  </Routes></AppShell></BrowserRouter></AuthGate>
 }
 
 export default App
