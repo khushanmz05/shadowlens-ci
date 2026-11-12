@@ -217,9 +217,107 @@ def list_incidents(
 
 @app.get("/api/organisations")
 def list_organisations(user: dict = Depends(access.current_user)):
-    """The user's organisations, for the team filter dropdown."""
+    """The organisations in scope (the active one, or all of the user's), for
+    the team filter dropdown. The organisation switcher uses /api/auth/me."""
     allowed = access.visible_organisation_ids(user)
     return [org for org in db.list_organisations() if org["id"] in allowed]
+
+
+class OrganisationName(BaseModel):
+    name: str
+
+
+def _clean_organisation_name(name: str) -> str:
+    cleaned = " ".join(name.split())
+    if not 1 <= len(cleaned) <= 100:
+        raise HTTPException(422, "Organisation name must be 1 to 100 characters")
+    return cleaned
+
+
+@app.post("/api/organisations", status_code=201)
+def create_organisation(body: OrganisationName, user: dict = Depends(access.current_user)):
+    """Any signed-in user can create an organisation and becomes its admin.
+
+    Names need not be unique: refusing a taken name would reveal that
+    another organisation uses it.
+    """
+    return db.create_organisation(_clean_organisation_name(body.name), user["id"])
+
+
+@app.get("/api/organisations/{organisation_id}")
+def get_organisation(organisation_id: int, user: dict = Depends(access.current_user)):
+    role = access.require_member(user, organisation_id)
+    organisation = db.get_organisation(organisation_id)
+    if organisation is None:
+        raise HTTPException(404, "Organisation not found")
+    organisation["role"] = role
+    organisation["permissions"] = access.permissions_for(user, organisation_id)
+    return organisation
+
+
+def _require_organisation_admin(user: dict, organisation_id: int) -> None:
+    access.require_member(user, organisation_id)
+    access.require(
+        user, organisation_id, access.MANAGE_ORGANISATION,
+        "Only organisation admins can manage the organisation",
+    )
+
+
+@app.patch("/api/organisations/{organisation_id}")
+def rename_organisation(
+    organisation_id: int, body: OrganisationName, user: dict = Depends(access.current_user)
+):
+    _require_organisation_admin(user, organisation_id)
+    db.rename_organisation(organisation_id, _clean_organisation_name(body.name))
+    return get_organisation(organisation_id, user)
+
+
+@app.delete("/api/organisations/{organisation_id}")
+def delete_organisation(organisation_id: int, user: dict = Depends(access.current_user)):
+    """Delete the organisation, its memberships, and all of its transcripts
+    with their findings. This cannot be undone."""
+    _require_organisation_admin(user, organisation_id)
+    return {"deleted_transcripts": db.delete_organisation(organisation_id)}
+
+
+@app.get("/api/organisations/{organisation_id}/members")
+def list_members(organisation_id: int, user: dict = Depends(access.current_user)):
+    """Members of one organisation; visible to every member of it."""
+    access.require_member(user, organisation_id)
+    return db.list_members(organisation_id)
+
+
+class MemberRole(BaseModel):
+    role: Literal["admin", "manager"]
+
+
+@app.put("/api/organisations/{organisation_id}/members/{member_id}")
+def set_member_role(
+    organisation_id: int, member_id: int, body: MemberRole,
+    user: dict = Depends(access.current_user),
+):
+    _require_organisation_admin(user, organisation_id)
+    try:
+        changed = db.set_member_role(organisation_id, member_id, body.role)
+    except db.LastAdminError as error:
+        raise HTTPException(409, str(error))
+    if not changed:
+        raise HTTPException(404, "Member not found")
+    return db.list_members(organisation_id)
+
+
+@app.delete("/api/organisations/{organisation_id}/members/{member_id}", status_code=204)
+def remove_member(
+    organisation_id: int, member_id: int, user: dict = Depends(access.current_user)
+):
+    _require_organisation_admin(user, organisation_id)
+    try:
+        removed = db.remove_member(organisation_id, member_id)
+    except db.LastAdminError as error:
+        raise HTTPException(409, str(error))
+    if not removed:
+        raise HTTPException(404, "Member not found")
+    return Response(status_code=204)
 
 
 @app.get("/api/trends/usage-quality")

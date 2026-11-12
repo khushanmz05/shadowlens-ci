@@ -18,10 +18,17 @@ Roles (per organisation, from `organisation_memberships.role`)
     | read_content        |  yes  |   no    |  raw conversation text
     | delete              |  yes  |   no    |  delete transcripts
     | manage_retention    |  yes  |   no    |  purge, per-user presets
+    | manage_organisation |  yes  |   no    |  rename, delete, members (#55)
 
 Managers see findings but not raw conversations, following
 docs/legal_consent.md (R3). Finer-grained permissions and scoping managers to
 their own team come in #59.
+
+Active organisation (#55)
+    The dashboard sends the organisation the user is working in as the
+    `X-Organisation-Id` header. When present, it must be one of the user's
+    organisations (403 otherwise) and everything is scoped to it, uploads
+    included. Without the header, a user sees all of their organisations.
 """
 from fastapi import HTTPException, Request
 
@@ -30,16 +37,33 @@ UPLOAD = "upload"
 READ_CONTENT = "read_content"
 DELETE = "delete"
 MANAGE_RETENTION = "manage_retention"
+MANAGE_ORGANISATION = "manage_organisation"
 
+ALL_PERMISSIONS = (READ_FINDINGS, UPLOAD, READ_CONTENT, DELETE, MANAGE_RETENTION, MANAGE_ORGANISATION)
 ROLE_PERMISSIONS = {
-    "admin": {READ_FINDINGS, UPLOAD, READ_CONTENT, DELETE, MANAGE_RETENTION},
+    "admin": set(ALL_PERMISSIONS),
     "manager": {READ_FINDINGS, UPLOAD},
 }
 
+ACTIVE_ORGANISATION_HEADER = "X-Organisation-Id"
+
 
 def current_user(request: Request) -> dict:
-    """The signed-in user set by auth.require_user."""
-    return request.state.user
+    """The signed-in user set by auth.require_user, with the active
+    organisation from the request header checked against their memberships."""
+    user = dict(request.state.user)
+    raw = request.headers.get(ACTIVE_ORGANISATION_HEADER)
+    if raw is None or raw.strip() == "":
+        user["active_organisation_id"] = None
+        return user
+    try:
+        active = int(raw)
+    except ValueError:
+        raise HTTPException(400, f"{ACTIVE_ORGANISATION_HEADER} must be an organisation id")
+    if active not in roles_by_organisation(user):
+        raise HTTPException(403, "You are not a member of this organisation")
+    user["active_organisation_id"] = active
+    return user
 
 
 def roles_by_organisation(user: dict) -> dict[int, str]:
@@ -47,6 +71,10 @@ def roles_by_organisation(user: dict) -> dict[int, str]:
 
 
 def visible_organisation_ids(user: dict) -> set[int]:
+    """The active organisation if one was chosen, else all of the user's."""
+    active = user.get("active_organisation_id")
+    if active is not None:
+        return {active}
     return set(roles_by_organisation(user))
 
 
@@ -58,7 +86,7 @@ def can(user: dict, organisation_id: int | None, permission: str) -> bool:
 def permissions_for(user: dict, organisation_id: int | None) -> dict[str, bool]:
     return {
         permission: can(user, organisation_id, permission)
-        for permission in (READ_FINDINGS, UPLOAD, READ_CONTENT, DELETE, MANAGE_RETENTION)
+        for permission in ALL_PERMISSIONS
     }
 
 
@@ -87,9 +115,11 @@ def require(user: dict, organisation_id: int | None, permission: str, message: s
 def upload_organisation(user: dict, requested: int | None) -> int:
     """Pick the organisation an upload belongs to.
 
-    Users in one organisation upload into it; users in several must choose.
-    Organisation switching proper comes with #55.
+    Users in one organisation upload into it; users in several must choose,
+    either with the form field or through the active organisation header.
     """
+    if requested is None:
+        requested = user.get("active_organisation_id")
     uploadable = sorted(
         organisation_id
         for organisation_id in visible_organisation_ids(user)
@@ -104,3 +134,12 @@ def upload_organisation(user: dict, requested: int | None) -> int:
     if requested not in uploadable:
         raise HTTPException(403, "You cannot upload into this organisation")
     return requested
+
+
+def require_member(user: dict, organisation_id: int) -> str:
+    """The user's role in the organisation; 404 if they are not a member, so
+    other organisations' existence is never confirmed."""
+    role = roles_by_organisation(user).get(organisation_id)
+    if role is None:
+        raise HTTPException(404, "Organisation not found")
+    return role

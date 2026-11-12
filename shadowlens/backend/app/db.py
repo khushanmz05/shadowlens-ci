@@ -771,3 +771,167 @@ def ensure_admin_membership(user_id: int, organisation_name: str) -> int:
         return organisation_id
     finally:
         conn.close()
+
+
+# --- organisation management (issue #55) ----------------------------------
+
+class LastAdminError(Exception):
+    """Raised when a change would leave an organisation without an admin."""
+
+
+def create_organisation(name: str, creator_user_id: int) -> dict:
+    """Create an organisation with the creator as its first admin."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        organisation_id = conn.execute(
+            "INSERT INTO organisations (name, created_at) VALUES (?, ?)",
+            (name, _utc_now_iso()),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO organisation_memberships (user_id, organisation_id, role)"
+            " VALUES (?, ?, 'admin')",
+            (creator_user_id, organisation_id),
+        )
+        conn.commit()
+        return {"id": organisation_id, "name": name}
+    finally:
+        conn.close()
+
+
+def get_organisation(organisation_id: int) -> dict | None:
+    """Organisation details with member and transcript counts."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            """
+            SELECT o.id, o.name, o.created_at,
+                   (SELECT COUNT(*) FROM organisation_memberships
+                    WHERE organisation_id = o.id),
+                   (SELECT COUNT(*) FROM transcripts WHERE organisation_id = o.id)
+            FROM organisations AS o WHERE o.id = ?
+            """,
+            (organisation_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return dict(zip(
+            ("id", "name", "created_at", "member_count", "transcript_count"), row
+        ))
+    finally:
+        conn.close()
+
+
+def rename_organisation(organisation_id: int, name: str) -> None:
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE organisations SET name = ? WHERE id = ?", (name, organisation_id)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def delete_organisation(organisation_id: int) -> int:
+    """Delete an organisation, its memberships and all of its transcripts
+    (with their parsed messages and findings). Returns the number of
+    transcripts deleted. Transcripts are deleted rather than orphaned: nobody
+    could see orphaned data any more, so keeping it would serve no purpose."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        deleted = conn.execute(
+            "DELETE FROM transcripts WHERE organisation_id = ?", (organisation_id,)
+        ).rowcount
+        conn.execute("DELETE FROM organisations WHERE id = ?", (organisation_id,))
+        conn.commit()
+        return deleted
+    finally:
+        conn.close()
+
+
+def list_members(organisation_id: int) -> list:
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT u.id, u.email, u.display_name, m.role
+            FROM organisation_memberships AS m
+            JOIN users AS u ON u.id = m.user_id
+            WHERE m.organisation_id = ?
+            ORDER BY m.role, lower(coalesce(u.display_name, u.email)), u.id
+            """,
+            (organisation_id,),
+        ).fetchall()
+        return [
+            dict(zip(("user_id", "email", "display_name", "role"), row)) for row in rows
+        ]
+    finally:
+        conn.close()
+
+
+def _member_role(conn, organisation_id: int, user_id: int) -> str | None:
+    row = conn.execute(
+        "SELECT role FROM organisation_memberships"
+        " WHERE organisation_id = ? AND user_id = ?",
+        (organisation_id, user_id),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _check_not_last_admin(conn, organisation_id: int) -> None:
+    admins = conn.execute(
+        "SELECT COUNT(*) FROM organisation_memberships"
+        " WHERE organisation_id = ? AND role = 'admin'",
+        (organisation_id,),
+    ).fetchone()[0]
+    if admins <= 1:
+        raise LastAdminError("An organisation must keep at least one admin")
+
+
+def set_member_role(organisation_id: int, user_id: int, role: str) -> bool:
+    """Change a member's role. Returns False if they are not a member; raises
+    LastAdminError when demoting the only admin. The check and the update run
+    in one write transaction, so two admins demoting each other at the same
+    time cannot both succeed."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        current = _member_role(conn, organisation_id, user_id)
+        if current is None:
+            return False
+        if current == "admin" and role != "admin":
+            _check_not_last_admin(conn, organisation_id)
+        conn.execute(
+            "UPDATE organisation_memberships SET role = ?"
+            " WHERE organisation_id = ? AND user_id = ?",
+            (role, organisation_id, user_id),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def remove_member(organisation_id: int, user_id: int) -> bool:
+    """Remove a member. Returns False if they are not a member; raises
+    LastAdminError when removing the only admin. Transcripts they uploaded
+    stay with the organisation."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        current = _member_role(conn, organisation_id, user_id)
+        if current is None:
+            return False
+        if current == "admin":
+            _check_not_last_admin(conn, organisation_id)
+        conn.execute(
+            "DELETE FROM organisation_memberships"
+            " WHERE organisation_id = ? AND user_id = ?",
+            (organisation_id, user_id),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
