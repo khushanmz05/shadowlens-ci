@@ -208,13 +208,14 @@ def test_transcripts_endpoint_filters(tmp_path, monkeypatch):
     monkeypatch.setattr(db_module, "DB_PATH", str(tmp_path / "test.db"))
     db_module.init_db()
     support = _seed_organisation("Support")
+    ops = _seed_organisation("Ops")
 
     _seed_transcript(filename="flagged.txt", flag=1, prob=0.9,
                      category="fraud", category_prob=0.8, organisation_id=support)
-    _seed_transcript(filename="review.txt", prob=0.3)
-    _seed_transcript(filename="clear.txt", prob=0.05)
+    _seed_transcript(filename="review.txt", prob=0.3, organisation_id=ops)
+    _seed_transcript(filename="clear.txt", prob=0.05, organisation_id=ops)
     _seed_transcript(filename="old.txt", uploaded_at="2026-01-05T00:00:00+00:00",
-                     prob=0.05)
+                     prob=0.05, organisation_id=ops)
 
     client = TestClient(app)
 
@@ -241,11 +242,12 @@ def test_incidents_endpoint_filters(tmp_path, monkeypatch):
     monkeypatch.setattr(db_module, "DB_PATH", str(tmp_path / "test.db"))
     db_module.init_db()
     support = _seed_organisation("Support")
+    ops = _seed_organisation("Ops")
 
     _seed_transcript(filename="flagged.txt", flag=1, prob=0.9,
                      category="fraud", category_prob=0.8, organisation_id=support)
-    _seed_transcript(filename="review.txt", prob=0.3)
-    _seed_transcript(filename="clear.txt", prob=0.05)
+    _seed_transcript(filename="review.txt", prob=0.3, organisation_id=ops)
+    _seed_transcript(filename="clear.txt", prob=0.05, organisation_id=ops)
 
     client = TestClient(app)
 
@@ -286,10 +288,11 @@ def test_organisations_endpoint(tmp_path, monkeypatch):
 
     resp = client.get("/api/organisations")
     assert resp.status_code == 200
-    assert resp.json() == []
+    # The default test user is admin of the test organisation only.
+    assert [org["name"] for org in resp.json()] == ["Test Org"]
 
     _seed_organisation("Finance")
     _seed_organisation("Support")
     resp = client.get("/api/organisations")
-    assert [org["name"] for org in resp.json()] == ["Finance", "Support"]
+    assert [org["name"] for org in resp.json()] == ["Finance", "Support", "Test Org"]
     assert all(set(org) == {"id", "name"} for org in resp.json())

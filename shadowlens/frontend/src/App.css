@@ -151,3 +151,8 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 .signout-button{border:0;background:none;color:var(--muted);display:inline-flex;padding:7px;border-radius:7px}
 .signout-button:hover{background:#f1f5fb;color:var(--ink)}
 @media(max-width:850px){.topbar-actions{width:100%;justify-content:space-between}.user-meta{display:none}.user-menu{padding-left:0;border-left:0}}
+
+/* --- Access control (issue #18) --- */
+.upload-org{display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:0 12px;margin-bottom:14px}
+.upload-org span{font-size:10px;font-weight:750;color:var(--muted);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap}
+.upload-org select{flex:1;border:0;background:none;outline:0;padding:10px 0;font-size:12px;color:var(--ink);font-family:inherit;min-width:0}

@@ -8,6 +8,7 @@ from app import db as db_module
 from app import main as main_module
 from app import retention, parsers, usage_metrics
 from app.main import app
+from conftest import ensure_test_org
 
 UTC = datetime.timezone.utc
 # Relative to the real clock: the API purge endpoint uses the current time.
@@ -30,10 +31,16 @@ def fresh_db(tmp_path, monkeypatch):
 
 
 def _add_user(email, preset=None):
+    org_id = ensure_test_org()
     conn = db_module.get_conn()
     cur = conn.execute(
         "INSERT INTO users (email, created_at, retention_preset) VALUES (?, ?, ?)",
         (email, NOW.isoformat(), preset),
+    )
+    conn.execute(
+        "INSERT INTO organisation_memberships (user_id, organisation_id, role)"
+        " VALUES (?, ?, 'manager')",
+        (cur.lastrowid, org_id),
     )
     conn.commit()
     conn.close()
@@ -49,6 +56,7 @@ def _add_transcript(days_old, user_id=None):
         entries=entries,
         uploaded_by_user_id=user_id,
         usage_metrics=usage_metrics.calculate_usage_metrics(entries),
+        organisation_id=ensure_test_org(),
     )
     uploaded = (NOW - datetime.timedelta(days=days_old)).isoformat()
     conn = db_module.get_conn()

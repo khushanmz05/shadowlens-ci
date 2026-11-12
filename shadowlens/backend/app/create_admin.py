@@ -27,8 +27,8 @@ def main(argv=None) -> int:
     parser.add_argument("--name", help="Display name")
     parser.add_argument(
         "--organisation",
-        default="ShadowLens",
-        help="Organisation the user administers (created if missing; default: ShadowLens)",
+        default=db.DEFAULT_ORGANISATION,
+        help=f"Organisation the user administers (created if missing; default: {db.DEFAULT_ORGANISATION})",
     )
     parser.add_argument(
         "--password-stdin", action="store_true", help="Read the password from standard input"

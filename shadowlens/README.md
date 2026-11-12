@@ -155,7 +155,27 @@ everywhere.
 Sessions are stored in an HTTP-only cookie and last `SHADOWLENS_SESSION_HOURS`
 (default 12). Set `SHADOWLENS_COOKIE_SECURE=true` when serving over HTTPS.
 After 5 failed attempts for the same email and address, sign-in is blocked for
-15 minutes. Roles and per-organisation access are enforced in #18.
+15 minutes.
+
+### Organisations and roles
+
+Each user is a member of one or more organisations, with a role in each. Users
+only see transcripts, incidents, trends and reports of their own
+organisations; another organisation's transcript is reported as not found.
+Every rule is enforced in the backend (`backend/app/access.py`).
+
+| Action | Admin | Manager |
+|---|---|---|
+| View findings, incidents, trends and reports (incl. PDFs) | ✅ | ✅ |
+| Upload transcripts | ✅ | ✅ |
+| Read raw conversation text | ✅ | ❌ |
+| Delete transcripts | ✅ | ❌ |
+| Run the retention purge, set users' retention presets | ✅ | ❌ |
+
+Managers see findings but not conversations, following
+`docs/legal_consent.md`. Users in several organisations choose one when
+uploading. Transcripts uploaded before access control existed were assigned
+to the `ShadowLens` organisation once, on upgrade.
 
 ## API endpoints
 
@@ -210,8 +230,8 @@ usage-metrics calculation, single and bulk uploads, transcript inspection,
 incident and findings views, PDF reports, filterable listings, and sortable,
 paginated tables, with separate Docker services.
 
-Sign-in with password accounts and sessions is implemented; role permissions
-and per-organisation access control (#18) are not yet. SQLite remains the
+Sign-in with password accounts and sessions, per-organisation data isolation
+and admin/manager permissions are implemented. SQLite remains the
 current storage backend for the project demonstration.
 
 ## Verification

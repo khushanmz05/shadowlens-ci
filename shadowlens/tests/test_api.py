@@ -3,6 +3,7 @@ import sqlite3
 from app.main import app
 from app import db as db_module
 from app import classify as classify_module
+from conftest import ensure_test_org
 
 
 def _fresh_db(tmp_path, monkeypatch):
@@ -151,7 +152,15 @@ def test_migration_preserves_existing_transcripts(tmp_path, monkeypatch):
     ).fetchone()
     conn.close()
 
-    assert row == (1, "old.txt", "User: hello", None, None)
+    # Issue #18: pre-existing transcripts are handed to the default organisation.
+    assert row[:3] == (1, "old.txt", "User: hello")
+    assert row[4] is None
+    conn = db_module.get_conn()
+    org_name = conn.execute(
+        "SELECT name FROM organisations WHERE id = ?", (row[3],)
+    ).fetchone()[0]
+    conn.close()
+    assert org_name == db_module.DEFAULT_ORGANISATION
 
 
 def test_parsed_entries_are_saved_in_sequence(tmp_path, monkeypatch):
@@ -406,7 +415,7 @@ def test_incidents_feed_includes_flagged_transcripts(tmp_path, monkeypatch):
         "usage_quality": {"label": "adequate", "notes": ""},
         "_classifier_used": "test",
     }
-    db_module.save_transcript("flagged.txt", "Sensitive content", result)
+    db_module.save_transcript("flagged.txt", "Sensitive content", result, organisation_id=ensure_test_org())
 
     client = TestClient(app)
     response = client.get("/api/incidents")
@@ -427,7 +436,7 @@ def test_incidents_feed_includes_illegal_request(tmp_path, monkeypatch):
         "usage_quality": {"label": "adequate", "notes": ""},
         "_classifier_used": "test",
     }
-    db_module.save_transcript("fraud.txt", "Suspicious request", result)
+    db_module.save_transcript("fraud.txt", "Suspicious request", result, organisation_id=ensure_test_org())
 
     client = TestClient(app)
     response = client.get("/api/incidents")
@@ -449,7 +458,7 @@ def test_incidents_feed_does_not_treat_missing_probability_as_zero_incident(
         "usage_quality": {"label": "adequate", "notes": ""},
         "_classifier_used": "test",
     }
-    db_module.save_transcript("unknown.txt", "Unclassified content", result)
+    db_module.save_transcript("unknown.txt", "Unclassified content", result, organisation_id=ensure_test_org())
 
     client = TestClient(app)
     response = client.get("/api/incidents")
@@ -475,6 +484,7 @@ def test_transcript_detail_returns_content_and_evidence(tmp_path, monkeypatch):
             {"role": "User", "content": "hello"},
             {"role": "AI", "content": "hi"},
         ],
+        organisation_id=ensure_test_org(),
     )
 
     client = TestClient(app)

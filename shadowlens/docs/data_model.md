@@ -97,7 +97,7 @@ Connects a user to an organisation and assigns a role within that organisation.
 
 The composite primary key (`user_id`, `organisation_id`) prevents duplicate memberships for the same user and organisation.
 
-The exact capabilities of each role must be coordinated with issue #18, **Access control: admin vs. manager roles**. This data model does not implement permission checks.
+The capabilities of each role are defined in issue #18 and enforced in `backend/app/access.py` (see the README, "Organisations and roles").
 
 ### Transcript
 
