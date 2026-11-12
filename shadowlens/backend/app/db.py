@@ -13,6 +13,9 @@ import os
 from . import retention
 
 
+# Organisation that existing data and the first admin belong to by default.
+DEFAULT_ORGANISATION = "ShadowLens"
+
 DB_PATH = os.environ.get(
     "SHADOWLENS_DB_PATH",
     os.path.join(os.path.dirname(__file__), "..", "shadowlens.db"),
@@ -155,6 +158,14 @@ def init_db():
 
         _create_parsed_entries_table(conn)
 
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+                name TEXT PRIMARY KEY,
+                applied_at TEXT NOT NULL
+            )
+        """)
+        _run_once(conn, "assign_unowned_transcripts_to_default_org", _assign_unowned_transcripts)
+
         conn.commit()
     except Exception:
         conn.rollback()
@@ -163,6 +174,47 @@ def init_db():
         conn.close()
 
 
+
+
+def _run_once(conn, name, migration):
+    """Apply a data migration a single time, recorded in schema_migrations."""
+    if conn.execute(
+        "SELECT 1 FROM schema_migrations WHERE name = ?", (name,)
+    ).fetchone():
+        return
+    migration(conn)
+    conn.execute(
+        "INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)",
+        (name, datetime.datetime.now(datetime.timezone.utc).isoformat()),
+    )
+
+
+def _get_or_create_organisation(conn, name: str) -> int:
+    row = conn.execute(
+        "SELECT id FROM organisations WHERE name = ? ORDER BY id LIMIT 1", (name,)
+    ).fetchone()
+    if row:
+        return row[0]
+    return conn.execute(
+        "INSERT INTO organisations (name, created_at) VALUES (?, ?)",
+        (name, datetime.datetime.now(datetime.timezone.utc).isoformat()),
+    ).lastrowid
+
+
+def _assign_unowned_transcripts(conn):
+    """Issue #18: transcripts uploaded before access control had no
+    organisation and would become invisible once data is scoped. Hand them to
+    the default organisation. Runs once only: later NULLs (for example after an
+    organisation is deleted) must stay orphaned, not move to another tenant."""
+    if not conn.execute(
+        "SELECT 1 FROM transcripts WHERE organisation_id IS NULL LIMIT 1"
+    ).fetchone():
+        return
+    organisation_id = _get_or_create_organisation(conn, DEFAULT_ORGANISATION)
+    conn.execute(
+        "UPDATE transcripts SET organisation_id = ? WHERE organisation_id IS NULL",
+        (organisation_id,),
+    )
 
 
 def save_transcript(
@@ -442,7 +494,8 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.illegal_request_category, t.illegal_request_prob,
                    t.usage_quality_label, t.classifier_used,
                    t.raw_result, t.usage_metrics,
-                   t.content_purged_at, u.retention_preset
+                   t.content_purged_at, u.retention_preset,
+                   t.organisation_id, t.uploaded_by_user_id
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             WHERE t.id = ?
@@ -460,6 +513,7 @@ def get_transcript(transcript_id: int) -> dict | None:
             "usage_quality_label", "classifier_used",
             "raw_result", "usage_metrics",
             "content_purged_at", "retention_preset",
+            "organisation_id", "uploaded_by_user_id",
         ]
         record = dict(zip(columns, row))
         record["retention_preset"] = retention.effective_preset(
@@ -704,17 +758,7 @@ def ensure_admin_membership(user_id: int, organisation_name: str) -> int:
     """Make the user an admin of the named organisation (created if missing)."""
     conn = get_conn()
     try:
-        row = conn.execute(
-            "SELECT id FROM organisations WHERE name = ? ORDER BY id LIMIT 1",
-            (organisation_name,),
-        ).fetchone()
-        if row:
-            organisation_id = row[0]
-        else:
-            organisation_id = conn.execute(
-                "INSERT INTO organisations (name, created_at) VALUES (?, ?)",
-                (organisation_name, _utc_now_iso()),
-            ).lastrowid
+        organisation_id = _get_or_create_organisation(conn, organisation_name)
         conn.execute(
             """
             INSERT INTO organisation_memberships (user_id, organisation_id, role)

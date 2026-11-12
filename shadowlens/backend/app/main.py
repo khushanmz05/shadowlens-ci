@@ -8,13 +8,13 @@ from dotenv import load_dotenv
 # read their settings from the environment at import time.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-from fastapi import Depends, FastAPI, UploadFile, File, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from . import (
-    auth, db, classify, parsers, usage_metrics, trends, filters, validation,
+    access, auth, db, classify, parsers, usage_metrics, trends, filters, validation,
     retention, report_pdf,
 )
 
@@ -69,7 +69,7 @@ async def stop_retention_schedule():
 
 
 
-async def _process_transcript_upload(file: UploadFile):
+async def _process_transcript_upload(file: UploadFile, organisation_id: int, user_id: int):
     # Read at most one byte past the limit: enough to detect an oversized file
     # without loading all of it into memory.
     raw = await file.read(validation.MAX_FILE_BYTES + 1)
@@ -100,17 +100,30 @@ async def _process_transcript_upload(file: UploadFile):
         result=result,
         entries=entries,
         usage_metrics=metrics,
+        organisation_id=organisation_id,
+        uploaded_by_user_id=user_id,
     )
     return record
 
 
 @app.post("/api/transcripts")
-async def upload_transcript(file: UploadFile = File(...)):
-    return await _process_transcript_upload(file)
+async def upload_transcript(
+    file: UploadFile = File(...),
+    organisation_id: int | None = Form(None),
+    user: dict = Depends(access.current_user),
+):
+    # Resolved before reading the file, so a refused upload costs nothing.
+    target = access.upload_organisation(user, organisation_id)
+    return await _process_transcript_upload(file, target, user["id"])
 
 
 @app.post("/api/transcripts/bulk")
-async def upload_transcripts_bulk(files: list[UploadFile] = File(...)):
+async def upload_transcripts_bulk(
+    files: list[UploadFile] = File(...),
+    organisation_id: int | None = Form(None),
+    user: dict = Depends(access.current_user),
+):
+    target = access.upload_organisation(user, organisation_id)
     if not files:
         raise HTTPException(400, "Select at least one transcript file")
     try:
@@ -122,7 +135,7 @@ async def upload_transcripts_bulk(files: list[UploadFile] = File(...)):
     errors = []
     for file in files:
         try:
-            uploaded.append(await _process_transcript_upload(file))
+            uploaded.append(await _process_transcript_upload(file, target, user["id"]))
         except HTTPException as error:
             errors.append({
                 "filename": file.filename or "Unnamed file",
@@ -170,14 +183,16 @@ def list_transcripts(
     severity: SEVERITY_VALUES | None = Query(None),
     team: str | None = Query(None),
     category: CATEGORY_VALUES | None = Query(None),
+    user: dict = Depends(access.current_user),
 ):
-    """List transcripts, filterable by date range, severity, team, category.
+    """List the user's organisations' transcripts, filterable by date range,
+    severity, team, category.
 
     `team` takes an organisation id, or `none` for transcripts not linked to
     any organisation.
     """
     return _filtered(
-        db.list_transcripts(), from_, to, severity, team, category
+        access.scope(db.list_transcripts(), user), from_, to, severity, team, category
     )
 
 @app.get("/api/incidents")
@@ -187,41 +202,44 @@ def list_incidents(
     severity: SEVERITY_VALUES | None = Query(None),
     team: str | None = Query(None),
     category: CATEGORY_VALUES | None = Query(None),
+    user: dict = Depends(access.current_user),
 ):
-    """List incidents with the same filters.
+    """List the user's organisations' incidents with the same filters.
 
     Note: incidents already sit at severity `flagged` or `needs_review` (the
     feed only contains privacy probabilities >= 0.15 or an illegal-request
     category), so `severity=cleared` matches nothing by construction.
     """
     return _filtered(
-        db.list_incidents(), from_, to, severity, team, category
+        access.scope(db.list_incidents(), user), from_, to, severity, team, category
     )
 
 
 @app.get("/api/organisations")
-def list_organisations():
-    """All known organisations, for the team filter dropdown."""
-    return db.list_organisations()
+def list_organisations(user: dict = Depends(access.current_user)):
+    """The user's organisations, for the team filter dropdown."""
+    allowed = access.visible_organisation_ids(user)
+    return [org for org in db.list_organisations() if org["id"] in allowed]
 
 
 @app.get("/api/trends/usage-quality")
 def usage_quality_trends(
     bucket: Literal["day", "week", "month"] = "month",
     group_by: Literal["none", "team", "organisation", "user"] = "none",
+    user: dict = Depends(access.current_user),
 ):
     """Usage-quality trends over time, optionally broken down by team or user."""
     return trends.compute_usage_quality_trends(
-        db.list_usage_trend_records(),
+        access.scope(db.list_usage_trend_records(), user),
         bucket=bucket,
         group_by=group_by,
     )
 
 
 @app.get("/api/reports/findings.pdf")
-def findings_report_pdf():
-    transcripts = db.list_transcripts()
-    incidents = db.list_incidents()
+def findings_report_pdf(user: dict = Depends(access.current_user)):
+    transcripts = access.scope(db.list_transcripts(), user)
+    incidents = access.scope(db.list_incidents(), user)
     pdf = report_pdf.build_findings_pdf(transcripts, incidents)
     return Response(
         content=pdf,
@@ -230,18 +248,28 @@ def findings_report_pdf():
     )
 
 @app.get("/api/transcripts/{transcript_id}")
-def get_transcript(transcript_id: int):
-    record = db.get_transcript(transcript_id)
-    if record is None:
-        raise HTTPException(404, "Transcript not found")
+def get_transcript(transcript_id: int, user: dict = Depends(access.current_user)):
+    record = access.require_visible(db.get_transcript(transcript_id), user)
+    permissions = access.permissions_for(user, record["organisation_id"])
+    record["permissions"] = permissions
+    record["content_restricted"] = not permissions[access.READ_CONTENT]
+    if record["content_restricted"]:
+        # Managers see findings only: no conversation text in any form.
+        record["content"] = None
+        record["parsed_entries"] = []
+        record["raw_result"] = None
     return record
 
 
 @app.delete("/api/transcripts/{transcript_id}", status_code=204)
-def delete_transcript(transcript_id: int):
+def delete_transcript(transcript_id: int, user: dict = Depends(access.current_user)):
     """Delete a transcript and everything derived from it (admin action)."""
-    if not db.delete_transcript(transcript_id):
-        raise HTTPException(404, "Transcript not found")
+    record = access.require_visible(db.get_transcript(transcript_id), user)
+    access.require(
+        user, record["organisation_id"], access.DELETE,
+        "Only organisation admins can delete transcripts",
+    )
+    db.delete_transcript(transcript_id)
     return Response(status_code=204)
 
 
@@ -252,8 +280,14 @@ def retention_policy():
 
 
 @app.post("/api/retention/purge")
-def run_retention_purge():
-    """Apply the retention policy now instead of waiting for the schedule."""
+def run_retention_purge(user: dict = Depends(access.current_user)):
+    """Apply the retention policy now instead of waiting for the schedule.
+
+    It only applies the configured policy, so any organisation admin may
+    trigger it.
+    """
+    if not access.is_admin_anywhere(user):
+        raise HTTPException(403, "Only admins can run the retention purge")
     return db.purge_expired()
 
 
@@ -262,19 +296,25 @@ class RetentionUpdate(BaseModel):
 
 
 @app.put("/api/users/{user_id}/retention")
-def set_user_retention(user_id: int, update: RetentionUpdate):
-    """Set a user's retention preset; `null` returns them to the default."""
-    user = db.set_user_retention(user_id, update.preset)
-    if user is None:
+def set_user_retention(
+    user_id: int, update: RetentionUpdate, user: dict = Depends(access.current_user)
+):
+    """Set a user's retention preset; `null` returns them to the default.
+
+    Allowed for admins of an organisation the target user belongs to.
+    """
+    target = db.get_user_profile(user_id)
+    shared = {m["organisation_id"] for m in target["memberships"]} if target else set()
+    if not any(access.can(user, org, access.MANAGE_RETENTION) for org in shared):
+        # Same answer whether the user is missing or outside your organisations.
         raise HTTPException(404, "User not found")
-    return user
+    return db.set_user_retention(user_id, update.preset)
 
 
 @app.get("/api/transcripts/{transcript_id}/report.pdf")
-def transcript_report_pdf(transcript_id: int):
-    transcript = db.get_transcript(transcript_id)
-    if transcript is None:
-        raise HTTPException(404, "Transcript not found")
+def transcript_report_pdf(transcript_id: int, user: dict = Depends(access.current_user)):
+    # The PDF contains findings only (no conversation text), so managers may export it.
+    transcript = access.require_visible(db.get_transcript(transcript_id), user)
 
     incidents = [
         incident for incident in db.list_incidents()
