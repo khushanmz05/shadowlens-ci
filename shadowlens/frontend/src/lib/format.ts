@@ -1,4 +1,5 @@
 import type { MetricValue } from '@/lib/types'
+import { parseServerTime } from './time.ts'
 
 export const formatDay = (value?: string | null) => value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'unknown date'
 export const numericMetric = (value?: MetricValue | null) => typeof value === 'object' ? value?.value : value
@@ -7,8 +8,8 @@ export const formatBytes = (size: number) => size >= 1024 * 1024 ? `${+(size / (
 
 /** When a transcript arrived: "Today 09:05", "Yesterday 14:03", "9 Nov", or "9 Nov 2025" for another year. */
 export function formatReceived(iso: string | null | undefined, now: Date): string {
-  const date = iso ? new Date(iso) : null
-  if (!date || Number.isNaN(date.getTime())) return 'Unknown'
+  const date = parseServerTime(iso)
+  if (!date) return 'Unknown'
   const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
   const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const daysAgo = Math.round((startOf(now) - startOf(date)) / 86_400_000)

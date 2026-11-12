@@ -106,3 +106,12 @@ test('dayFromKey gives the local midnight of a day key', () => {
   assert.equal(day.getDate(), 9)
   assert.equal(day.getHours(), 0)
 })
+
+test('timestamps without an offset are UTC (rows stored before uploads carried one)', () => {
+  assert.equal(localDayKey('2026-11-11T23:30:00'), '2026-11-12')
+  assert.equal(localDayKey('2026-11-11T23:30:00.255284'), '2026-11-12')
+  assert.equal(formatReceived('2026-11-12T08:05:00', today), 'Today 09:05')
+  const naive = t({ level: 'flagged', uploaded_at: '2026-11-12T09:30:00' })      // 10:30 Paris
+  const offset = t({ level: 'flagged', uploaded_at: '2026-11-12T10:00:00+01:00' }) // 10:00 Paris
+  assert.deepEqual(summarise([offset, naive], 7, today).queue.map(r => r.id), [naive.id, offset.id])
+})

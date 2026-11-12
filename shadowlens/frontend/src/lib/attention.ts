@@ -3,6 +3,7 @@
 // calendar days. Pure functions with type-only imports, so Node's test runner
 // can load this file directly (frontend/tests/attention.test.ts).
 import type { Transcript } from '@/lib/types'
+import { parseServerTime } from './time.ts'
 
 export type Period = 7 | 14 | 30
 export const PERIODS: Period[] = [7, 14, 30]
@@ -17,9 +18,8 @@ const keyOf = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}
 
 /** `YYYY-MM-DD` of the local day a timestamp falls on, or null when unknown. */
 export function localDayKey(iso: string | null | undefined): string | null {
-  if (!iso) return null
-  const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? null : keyOf(date)
+  const date = parseServerTime(iso)
+  return date ? keyOf(date) : null
 }
 
 /** Local midnight of a `YYYY-MM-DD` day key. */
@@ -97,7 +97,7 @@ export function summarise(records: Transcript[], period: Period, today: Date): A
     else if (isAwaitingVerdict(record)) older += 1
   }
   const inPeriod = keys.flatMap(key => byDay.get(key)!)
-  const time = (record: Transcript) => new Date(record.uploaded_at!).getTime()
+  const time = (record: Transcript) => parseServerTime(record.uploaded_at)?.getTime() ?? 0
   return {
     days: keys.map(key => ({ key, status: dayStatus(byDay.get(key)!), count: byDay.get(key)!.length })),
     flagged: inPeriod.filter(r => r.level === 'flagged' && !r.verdict).length,
