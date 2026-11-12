@@ -191,8 +191,9 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
   whose current verdict is *Confirmed incident*.
 - Managers see verdicts but not their notes, since a note can quote the
   conversation.
-- Verdicts are findings: the retention purge of conversation text keeps them,
-  and they are deleted with the transcript record.
+- Verdicts are findings: the retention purge of conversation text keeps them
+  (but clears their notes, which can quote the conversation), and they are
+  deleted with the transcript record.
 
 **Managing organisations** (sidebar → *Organisation*):
 

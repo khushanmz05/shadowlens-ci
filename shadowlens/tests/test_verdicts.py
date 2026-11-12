@@ -112,6 +112,19 @@ def test_content_purge_keeps_verdicts(world):
     assert db.get_transcript(world["t1"])["verdict"]["verdict"] == "confirmed"
 
 
+def test_content_purge_clears_verdict_notes(world):
+    # A note can quote the conversation, so it goes when the conversation goes;
+    # the verdict, its author and date stay as findings.
+    db.set_verdict(world["t1"], "false_alarm", "user pasted IBAN DE89 3704", world["admin"])
+    db.set_verdict(world["t1"], "confirmed", "card 4111 is real", world["admin"])
+    _backdate(world["t1"], days=40)
+    db.purge_expired()
+    record = db.get_transcript(world["t1"])
+    assert record["verdict"]["verdict"] == "confirmed" and record["verdict"]["note"] is None
+    assert [v["note"] for v in db.verdict_history(world["t1"])] == [None, None]
+    assert record["verdict"]["decided_by_name"] == "Admin"
+
+
 # --- API -------------------------------------------------------------------
 
 class Api:
@@ -198,8 +211,15 @@ def test_needs_attention_lists_unreviewed_risky_including_fraud(api):
 
 
 def test_needs_attention_combines_with_dates_and_active_organisation(api):
+    # The admin also belongs to Globex, which has its own unreviewed flagged transcript.
+    _exec("INSERT INTO organisation_memberships VALUES (?, ?, 'admin')", api.admin, api.globex)
+    t_globex = db.save_transcript(
+        "globex.txt", "User: x\nAI: y", result(privacy=0.95), organisation_id=api.globex,
+    )["id"]
+    every = {r["id"] for r in api.client("admin").get("/api/transcripts?needs_attention=true").json()}
+    assert every == {api.t1, api.t_fraud, t_globex}
     admin = api.client("admin", organisation=api.org)
-    assert len(admin.get("/api/transcripts?needs_attention=true").json()) == 2
+    assert {r["id"] for r in admin.get("/api/transcripts?needs_attention=true").json()} == {api.t1, api.t_fraud}
     assert admin.get("/api/transcripts?needs_attention=true&from=2000-01-01&to=2000-01-02").json() == []
 
 

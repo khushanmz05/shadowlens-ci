@@ -673,6 +673,12 @@ def purge_expired(now=None) -> dict:
                 """,
                 (purged_at, transcript_id),
             )
+            # A verdict note can quote the conversation: it goes with the text,
+            # while the verdict, its author and date stay as findings (#69).
+            conn.execute(
+                "UPDATE transcript_verdicts SET note = NULL WHERE transcript_id = ?",
+                (transcript_id,),
+            )
         for transcript_id in to_delete:
             conn.execute("DELETE FROM transcripts WHERE id = ?", (transcript_id,))
 
