@@ -22,6 +22,12 @@ export function localDayKey(iso: string | null | undefined): string | null {
   return Number.isNaN(date.getTime()) ? null : keyOf(date)
 }
 
+/** Local midnight of a `YYYY-MM-DD` day key. */
+export function dayFromKey(key: string): Date {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
 /** The period's day keys, oldest first; the last one is today. */
 export function periodDays(today: Date, period: Period): string[] {
   return Array.from({ length: period }, (_, index) => {

@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  dayStatus, isAwaitingVerdict, localDayKey, parseDay, parsePeriod, periodDays, summarise,
+  dayFromKey, dayStatus, isAwaitingVerdict, localDayKey, parseDay, parsePeriod, periodDays, summarise,
 } from '../src/lib/attention.ts'
 import { formatReceived } from '../src/lib/format.ts'
 import type { Transcript } from '../src/lib/types.ts'
@@ -97,4 +97,12 @@ test('formatReceived: today, yesterday, a date, a past year, unknown', () => {
   assert.equal(formatReceived('2026-11-09T14:03:00+01:00', today), '9 Nov')
   assert.equal(formatReceived('2025-11-09T14:03:00+01:00', today), '9 Nov 2025')
   assert.equal(formatReceived(undefined, today), 'Unknown')
+})
+
+test('dayFromKey gives the local midnight of a day key', () => {
+  const day = dayFromKey('2026-11-09')
+  assert.equal(day.getFullYear(), 2026)
+  assert.equal(day.getMonth(), 10)
+  assert.equal(day.getDate(), 9)
+  assert.equal(day.getHours(), 0)
 })
