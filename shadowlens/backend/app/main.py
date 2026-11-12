@@ -12,7 +12,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import (
     access, auth, db, classify, parsers, usage_metrics, trends, filters, validation,
@@ -156,6 +156,35 @@ SEVERITY_VALUES = Literal["flagged", "needs_review", "cleared"]
 CATEGORY_VALUES = Literal["none", "fraud", "illegal_content", "policy_violation", "other"]
 
 
+def _decorate(record: dict, user: dict) -> dict:
+    """Add the level, hazard and confidence (issue #69) and hide verdict notes
+    from users who may not read conversation text: a note can quote it."""
+    assessment = filters.assess(record) or {"level": None, "hazard": None, "confidence": None}
+    record.update(assessment)
+    if not access.can(user, record.get("organisation_id"), access.READ_CONTENT):
+        verdicts = [record.get("verdict")] + record.get("verdict_history", [])
+        for verdict in verdicts:
+            if verdict:
+                verdict.pop("note", None)
+    return record
+
+
+VERDICT_FILTER = Literal["confirmed", "false_alarm", "none"]
+
+
+def _review_filters(records: list, needs_attention: bool, verdict: str | None) -> list:
+    if needs_attention:
+        records = [
+            r for r in records
+            if r.get("level") in ("flagged", "needs_review") and r.get("verdict") is None
+        ]
+    if verdict == "none":
+        records = [r for r in records if r.get("verdict") is None]
+    elif verdict is not None:
+        records = [r for r in records if (r.get("verdict") or {}).get("verdict") == verdict]
+    return records
+
+
 def _filtered(records, from_: str | None, to: str | None, severity, team, category):
     """Apply the shared query filters, mapping bad values to a 422 response."""
     try:
@@ -184,17 +213,22 @@ def list_transcripts(
     severity: SEVERITY_VALUES | None = Query(None),
     team: str | None = Query(None),
     category: CATEGORY_VALUES | None = Query(None),
+    needs_attention: bool = Query(False),
+    verdict: VERDICT_FILTER | None = Query(None),
     user: dict = Depends(access.current_user),
 ):
     """List the user's organisations' transcripts, filterable by date range,
-    severity, team, category.
+    severity, team, category, verdict, and `needs_attention` (flagged or
+    needs-review transcripts without a verdict yet).
 
     `team` takes an organisation id, or `none` for transcripts not linked to
     any organisation.
     """
-    return _filtered(
+    records = _filtered(
         access.scope(db.list_transcripts(), user), from_, to, severity, team, category
     )
+    records = [_decorate(record, user) for record in records]
+    return _review_filters(records, needs_attention, verdict)
 
 @app.get("/api/incidents")
 def list_incidents(
@@ -211,9 +245,10 @@ def list_incidents(
     feed only contains privacy probabilities >= 0.15 or an illegal-request
     category), so `severity=cleared` matches nothing by construction.
     """
-    return _filtered(
+    records = _filtered(
         access.scope(db.list_incidents(), user), from_, to, severity, team, category
     )
+    return [_decorate(record, user) for record in records]
 
 
 @app.get("/api/organisations")
@@ -349,6 +384,8 @@ def findings_report_pdf(user: dict = Depends(access.current_user)):
 @app.get("/api/transcripts/{transcript_id}")
 def get_transcript(transcript_id: int, user: dict = Depends(access.current_user)):
     record = access.require_visible(db.get_transcript(transcript_id), user)
+    record["verdict_history"] = db.verdict_history(transcript_id)
+    _decorate(record, user)
     permissions = access.permissions_for(user, record["organisation_id"])
     record["permissions"] = permissions
     record["content_restricted"] = not permissions[access.READ_CONTENT]
@@ -358,6 +395,27 @@ def get_transcript(transcript_id: int, user: dict = Depends(access.current_user)
         record["parsed_entries"] = []
         record["raw_result"] = None
     return record
+
+
+class VerdictBody(BaseModel):
+    verdict: Literal["confirmed", "false_alarm"]
+    note: str | None = Field(None, max_length=1000)
+
+
+@app.put("/api/transcripts/{transcript_id}/verdict")
+def set_verdict(
+    transcript_id: int, body: VerdictBody, user: dict = Depends(access.current_user)
+):
+    """Give or change a transcript's review verdict (organisation admins only).
+    Earlier verdicts are kept as history."""
+    record = access.require_visible(db.get_transcript(transcript_id), user)
+    access.require(
+        user, record["organisation_id"], access.REVIEW,
+        "Only organisation admins can give review verdicts",
+    )
+    note = body.note.strip() if body.note and body.note.strip() else None
+    db.set_verdict(transcript_id, body.verdict, note, user["id"])
+    return get_transcript(transcript_id, user)
 
 
 @app.delete("/api/transcripts/{transcript_id}", status_code=204)
