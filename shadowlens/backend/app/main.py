@@ -8,20 +8,22 @@ from dotenv import load_dotenv
 # read their settings from the environment at import time.
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query
-from fastapi.responses import Response
+from fastapi import Depends, FastAPI, UploadFile, File, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from . import (
-    db, classify, parsers, usage_metrics, trends, filters, validation,
+    auth, db, classify, parsers, usage_metrics, trends, filters, validation,
     retention, report_pdf,
 )
 
 # uvicorn.error is the logger uvicorn prints, so purge results show in the logs.
 logger = logging.getLogger("uvicorn.error")
 
-app = FastAPI(title="ShadowLens API")
+# Every route requires a signed-in user except auth.PUBLIC_PATHS (issue #54),
+# so new endpoints are protected by default.
+app = FastAPI(title="ShadowLens API", dependencies=[Depends(auth.require_user)])
 
 app.add_middleware(
     CORSMiddleware,
@@ -288,6 +290,53 @@ def transcript_report_pdf(transcript_id: int):
             )
         },
     )
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/auth/login")
+def login(credentials: LoginRequest, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    if auth.is_throttled(credentials.email, client_ip):
+        raise HTTPException(429, "Too many failed sign-in attempts. Try again in 15 minutes")
+
+    user = auth.authenticate(credentials.email, credentials.password)
+    if user is None:
+        auth.record_failure(credentials.email, client_ip)
+        # Same message for unknown email and wrong password.
+        raise HTTPException(401, "Invalid email or password")
+
+    auth.clear_failures(credentials.email, client_ip)
+    token, expires_at = auth.create_session(user["id"])
+    response = JSONResponse(user)
+    response.set_cookie(
+        auth.SESSION_COOKIE,
+        token,
+        max_age=auth.SESSION_HOURS * 3600,
+        expires=expires_at,
+        httponly=True,
+        samesite="lax",
+        secure=auth.COOKIE_SECURE,
+        path="/",
+    )
+    return response
+
+
+@app.post("/api/auth/logout", status_code=204)
+def logout(request: Request):
+    auth.end_session(request.cookies.get(auth.SESSION_COOKIE))
+    response = Response(status_code=204)
+    response.delete_cookie(auth.SESSION_COOKIE, path="/", httponly=True, samesite="lax", secure=auth.COOKIE_SECURE)
+    return response
+
+
+@app.get("/api/auth/me")
+def me(request: Request):
+    """The signed-in user and their organisation memberships."""
+    return request.state.user
 
 
 @app.get("/api/health")

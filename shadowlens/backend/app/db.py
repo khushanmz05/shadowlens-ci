@@ -135,6 +135,24 @@ def init_db():
                 ADD COLUMN retention_preset TEXT
             """)
 
+        # Authentication (issue #54): users without a hash cannot sign in.
+        if "password_hash" not in user_columns:
+            conn.execute("""
+                ALTER TABLE users
+                ADD COLUMN password_hash TEXT
+            """)
+
+        # Sessions store only a SHA-256 hash of the browser's token.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
+
         _create_parsed_entries_table(conn)
 
         conn.commit()
@@ -563,5 +581,149 @@ def purge_expired(now=None) -> dict:
     except Exception:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+# --- authentication (issue #54) -------------------------------------------
+
+def _utc_now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def get_user_credentials(email: str) -> dict | None:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id, password_hash FROM users WHERE lower(email) = lower(?)",
+            (email.strip(),),
+        ).fetchone()
+        return {"id": row[0], "password_hash": row[1]} if row else None
+    finally:
+        conn.close()
+
+
+def get_user_profile(user_id: int) -> dict | None:
+    """Public view of a user plus their organisation memberships."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id, email, display_name FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        memberships = conn.execute(
+            """
+            SELECT m.organisation_id, o.name, m.role
+            FROM organisation_memberships AS m
+            JOIN organisations AS o ON o.id = m.organisation_id
+            WHERE m.user_id = ?
+            ORDER BY o.name, o.id
+            """,
+            (user_id,),
+        ).fetchall()
+        return {
+            "id": row[0],
+            "email": row[1],
+            "display_name": row[2],
+            "memberships": [
+                {"organisation_id": m[0], "organisation_name": m[1], "role": m[2]}
+                for m in memberships
+            ],
+        }
+    finally:
+        conn.close()
+
+
+def create_session(token_hash: str, user_id: int, expires_at) -> None:
+    conn = get_conn()
+    try:
+        now = _utc_now_iso()
+        conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+        conn.execute(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at)"
+            " VALUES (?, ?, ?, ?)",
+            (token_hash, user_id, now, expires_at.isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_session_user(token_hash: str, now) -> dict | None:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?",
+            (token_hash, now.isoformat()),
+        ).fetchone()
+    finally:
+        conn.close()
+    return get_user_profile(row[0]) if row else None
+
+
+def delete_session(token_hash: str) -> None:
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def upsert_user_with_password(email: str, display_name: str | None, password_hash: str) -> int:
+    """Create the user, or set the password of an existing one. Returns the id."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id FROM users WHERE lower(email) = lower(?)", (email.strip(),)
+        ).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE users SET password_hash = ?,"
+                " display_name = COALESCE(?, display_name) WHERE id = ?",
+                (password_hash, display_name, row[0]),
+            )
+            # A password change signs the user out everywhere.
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (row[0],))
+            user_id = row[0]
+        else:
+            cur = conn.execute(
+                "INSERT INTO users (email, display_name, created_at, password_hash)"
+                " VALUES (?, ?, ?, ?)",
+                (email.strip(), display_name, _utc_now_iso(), password_hash),
+            )
+            user_id = cur.lastrowid
+        conn.commit()
+        return user_id
+    finally:
+        conn.close()
+
+
+def ensure_admin_membership(user_id: int, organisation_name: str) -> int:
+    """Make the user an admin of the named organisation (created if missing)."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id FROM organisations WHERE name = ? ORDER BY id LIMIT 1",
+            (organisation_name,),
+        ).fetchone()
+        if row:
+            organisation_id = row[0]
+        else:
+            organisation_id = conn.execute(
+                "INSERT INTO organisations (name, created_at) VALUES (?, ?)",
+                (organisation_name, _utc_now_iso()),
+            ).lastrowid
+        conn.execute(
+            """
+            INSERT INTO organisation_memberships (user_id, organisation_id, role)
+            VALUES (?, ?, 'admin')
+            ON CONFLICT (user_id, organisation_id) DO UPDATE SET role = 'admin'
+            """,
+            (user_id, organisation_id),
+        )
+        conn.commit()
+        return organisation_id
     finally:
         conn.close()

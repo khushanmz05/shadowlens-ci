@@ -134,9 +134,35 @@ docker compose build frontend
 docker compose up frontend
 ```
 
+## Sign-in
+
+Every page and API endpoint (except `GET /api/health`) requires a signed-in
+user. Create the first admin account once, after the backend has started:
+
+```bash
+# Docker
+docker compose exec backend python -m app.create_admin --email admin@example.com --name "Admin"
+
+# Without Docker (from shadowlens/backend, with the virtual environment active)
+python -m app.create_admin --email admin@example.com --name "Admin"
+```
+
+The command asks for a password (at least 10 characters) and makes the user an
+admin of the `ShadowLens` organisation (`--organisation` to choose another).
+Running it again for the same email resets the password and signs that user out
+everywhere.
+
+Sessions are stored in an HTTP-only cookie and last `SHADOWLENS_SESSION_HOURS`
+(default 12). Set `SHADOWLENS_COOKIE_SECURE=true` when serving over HTTPS.
+After 5 failed attempts for the same email and address, sign-in is blocked for
+15 minutes. Roles and per-organisation access are enforced in #18.
+
 ## API endpoints
 
-- `GET /api/health` — backend health check
+- `GET /api/health` — backend health check (public)
+- `POST /api/auth/login` — sign in with `{"email", "password"}` (sets the session cookie)
+- `POST /api/auth/logout` — sign out
+- `GET /api/auth/me` — signed-in user and organisation memberships
 - `GET /api/transcripts` — list analysed transcripts
 - `GET /api/transcripts/{id}` — inspect one transcript
 - `POST /api/transcripts` — upload one transcript
@@ -184,7 +210,8 @@ usage-metrics calculation, single and bulk uploads, transcript inspection,
 incident and findings views, PDF reports, filterable listings, and sortable,
 paginated tables, with separate Docker services.
 
-Authentication and role permissions are not implemented yet. SQLite remains the
+Sign-in with password accounts and sessions is implemented; role permissions
+and per-organisation access control (#18) are not yet. SQLite remains the
 current storage backend for the project demonstration.
 
 ## Verification
