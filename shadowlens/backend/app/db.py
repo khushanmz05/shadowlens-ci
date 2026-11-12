@@ -160,6 +160,19 @@ def init_db():
         _create_parsed_entries_table(conn)
 
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS transcript_verdicts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transcript_id INTEGER NOT NULL,
+                verdict TEXT NOT NULL CHECK (verdict IN ('confirmed', 'false_alarm')),
+                note TEXT,
+                decided_by_user_id INTEGER,
+                decided_at TEXT NOT NULL,
+                FOREIGN KEY (transcript_id) REFERENCES transcripts(id) ON DELETE CASCADE,
+                FOREIGN KEY (decided_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+            )
+        """)
+
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS invitations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 organisation_id INTEGER NOT NULL,
@@ -315,9 +328,11 @@ def list_transcripts() -> list:
                    t.privacy_leak_prob, t.illegal_request_category,
                    t.illegal_request_prob, t.usage_quality_label,
                    t.classifier_used, t.usage_metrics,
-                   t.organisation_id, o.name
+                   t.organisation_id, o.name,
+                   t.uploaded_by_user_id, COALESCE(up.display_name, up.email)
             FROM transcripts AS t
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
+            LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
             ORDER BY t.id DESC
             """
         ).fetchall()
@@ -327,9 +342,11 @@ def list_transcripts() -> list:
             "privacy_leak_prob", "illegal_request_category",
             "illegal_request_prob", "usage_quality_label", "classifier_used",
             "usage_metrics", "organisation_id", "organisation_name",
+            "uploaded_by_user_id", "uploaded_by_name",
         ]
 
         records = [dict(zip(cols, row)) for row in rows]
+        _attach_verdicts(conn, records)
 
         for record in records:
             stored_metrics = record["usage_metrics"]
@@ -415,9 +432,11 @@ def list_incidents() -> list:
                    t.privacy_leak_prob, t.illegal_request_category,
                    t.illegal_request_prob, t.usage_quality_label,
                    t.classifier_used, t.usage_metrics,
-                   t.organisation_id, o.name
+                   t.organisation_id, o.name,
+                   t.uploaded_by_user_id, COALESCE(up.display_name, up.email)
             FROM transcripts AS t
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
+            LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
             WHERE t.privacy_leak_flag = 1
                OR (
                    t.illegal_request_category IS NOT NULL
@@ -444,8 +463,11 @@ def list_incidents() -> list:
             "usage_metrics",
             "organisation_id",
             "organisation_name",
+            "uploaded_by_user_id",
+            "uploaded_by_name",
         ]
         records = [dict(zip(columns, row)) for row in rows]
+        _attach_verdicts(conn, records)
         for record in records:
             record["usage_metrics"] = (
                 json.loads(record["usage_metrics"])
@@ -517,7 +539,8 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.usage_quality_label, t.classifier_used,
                    t.raw_result, t.usage_metrics,
                    t.content_purged_at, u.retention_preset,
-                   t.organisation_id, t.uploaded_by_user_id
+                   t.organisation_id, t.uploaded_by_user_id,
+                   COALESCE(u.display_name, u.email)
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             WHERE t.id = ?
@@ -535,9 +558,10 @@ def get_transcript(transcript_id: int) -> dict | None:
             "usage_quality_label", "classifier_used",
             "raw_result", "usage_metrics",
             "content_purged_at", "retention_preset",
-            "organisation_id", "uploaded_by_user_id",
+            "organisation_id", "uploaded_by_user_id", "uploaded_by_name",
         ]
         record = dict(zip(columns, row))
+        _attach_verdicts(conn, [record])
         record["retention_preset"] = retention.effective_preset(
             record["retention_preset"]
         )
@@ -648,6 +672,12 @@ def purge_expired(now=None) -> dict:
                 WHERE id = ?
                 """,
                 (purged_at, transcript_id),
+            )
+            # A verdict note can quote the conversation: it goes with the text,
+            # while the verdict, its author and date stay as findings (#69).
+            conn.execute(
+                "UPDATE transcript_verdicts SET note = NULL WHERE transcript_id = ?",
+                (transcript_id,),
             )
         for transcript_id in to_delete:
             conn.execute("DELETE FROM transcripts WHERE id = ?", (transcript_id,))
@@ -1107,5 +1137,71 @@ def register_with_invitation(
         )
         conn.commit()
         return user_id, invitation
+    finally:
+        conn.close()
+
+
+# --- review verdicts (issue #69) ------------------------------------------
+
+_VERDICT_COLUMNS = ("verdict", "note", "decided_by_user_id", "decided_by_name", "decided_at")
+_VERDICT_SELECT = """
+    SELECT v.transcript_id, v.verdict, v.note, v.decided_by_user_id,
+           COALESCE(u.display_name, u.email), v.decided_at
+    FROM transcript_verdicts AS v
+    LEFT JOIN users AS u ON u.id = v.decided_by_user_id
+"""
+
+
+def _verdict(row) -> dict:
+    return dict(zip(_VERDICT_COLUMNS, row[1:]))
+
+
+def _attach_verdicts(conn, records: list) -> None:
+    """Set each record's `verdict` to its newest verdict, or None."""
+    for record in records:
+        record["verdict"] = None
+    if not records:
+        return
+    by_id = {record["id"]: record for record in records}
+    placeholders = ",".join("?" * len(by_id))
+    rows = conn.execute(
+        _VERDICT_SELECT + f"""
+        WHERE v.id IN (
+            SELECT MAX(id) FROM transcript_verdicts
+            WHERE transcript_id IN ({placeholders}) GROUP BY transcript_id
+        )
+        """,
+        list(by_id),
+    ).fetchall()
+    for row in rows:
+        if row[0] in by_id:
+            by_id[row[0]]["verdict"] = _verdict(row)
+
+
+def set_verdict(transcript_id: int, verdict: str, note: str | None, user_id: int) -> dict:
+    """Record a new verdict; earlier ones stay as history."""
+    conn = get_conn()
+    try:
+        verdict_id = conn.execute(
+            "INSERT INTO transcript_verdicts"
+            " (transcript_id, verdict, note, decided_by_user_id, decided_at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (transcript_id, verdict, note, user_id, _utc_now_iso()),
+        ).lastrowid
+        conn.commit()
+        return _verdict(conn.execute(_VERDICT_SELECT + " WHERE v.id = ?", (verdict_id,)).fetchone())
+    finally:
+        conn.close()
+
+
+def verdict_history(transcript_id: int) -> list:
+    """All verdicts of a transcript, newest first."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            _VERDICT_SELECT + " WHERE v.transcript_id = ? ORDER BY v.id DESC",
+            (transcript_id,),
+        ).fetchall()
+        return [_verdict(row) for row in rows]
     finally:
         conn.close()

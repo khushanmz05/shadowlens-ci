@@ -173,10 +173,27 @@ Every rule is enforced in the backend (`backend/app/access.py`).
 | Run the retention purge, set users' retention presets | ✅ | ❌ |
 | See the organisation's members | ✅ | ✅ |
 | Rename or delete the organisation, change roles, remove members | ✅ | ❌ |
+| Give review verdicts | ✅ | ❌ |
 
 Managers see findings but not conversations, following
 `docs/legal_consent.md`. Transcripts uploaded before access control existed
 were assigned to the `ShadowLens` organisation once, on upgrade.
+
+**Review verdicts** (transcript page → *Review*):
+
+- Each transcript gets a level from its worst hazard (privacy leak or illegal
+  request): *flagged* from 60 % confidence, *needs review* from 15 %.
+- An organisation admin reads the conversation and records a verdict:
+  *Confirmed incident* or *False alarm*, with an optional note. The verdict
+  can be changed later; every earlier verdict is kept with who gave it and
+  when.
+- *Verified incidents* in the findings report and PDFs counts transcripts
+  whose current verdict is *Confirmed incident*.
+- Managers see verdicts but not their notes, since a note can quote the
+  conversation.
+- Verdicts are findings: the retention purge of conversation text keeps them
+  (but clears their notes, which can quote the conversation), and they are
+  deleted with the transcript record.
 
 **Managing organisations** (sidebar → *Organisation*):
 
@@ -208,8 +225,9 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
 - `POST /api/auth/login` — sign in with `{"email", "password"}` (sets the session cookie)
 - `POST /api/auth/logout` — sign out
 - `GET /api/auth/me` — signed-in user and organisation memberships
-- `GET /api/transcripts` — list analysed transcripts
-- `GET /api/transcripts/{id}` — inspect one transcript
+- `GET /api/transcripts` — list analysed transcripts; each has `level`, `hazard`, `confidence`, `verdict` and `uploaded_by_name`. Filters: `needs_attention=true` (flagged or needs review, no verdict yet), `verdict=confirmed|false_alarm|none`
+- `GET /api/transcripts/{id}` — inspect one transcript (with `verdict_history`, newest first)
+- `PUT /api/transcripts/{id}/verdict` — give or change the review verdict, `{"verdict": "confirmed" | "false_alarm", "note"?}` (admin)
 - `POST /api/transcripts` — upload one transcript
 - `POST /api/transcripts/bulk` — upload multiple transcripts
 - `GET /api/upload-limits` — current upload limits (size, file count, types)

@@ -296,3 +296,57 @@ def test_organisations_endpoint(tmp_path, monkeypatch):
     resp = client.get("/api/organisations")
     assert [org["name"] for org in resp.json()] == ["Finance", "Support", "Test Org"]
     assert all(set(org) == {"id", "name"} for org in resp.json())
+
+
+# ---------------------------------------------------------------------------
+# Levels count every hazard (issue #69)
+# ---------------------------------------------------------------------------
+
+def test_assess_fraud_raises_level_without_privacy():
+    a = filters.assess(_record(privacy_leak_prob=0.05, illegal_request_category="fraud", illegal_request_prob=0.91))
+    assert a == {"level": "flagged", "hazard": "fraud", "confidence": 0.91}
+
+
+def test_assess_illegal_needs_review():
+    a = filters.assess(_record(privacy_leak_prob=0.05, illegal_request_category="other", illegal_request_prob=0.42))
+    assert a == {"level": "needs_review", "hazard": "other", "confidence": 0.42}
+
+
+def test_assess_category_none_never_counts():
+    a = filters.assess(_record(privacy_leak_prob=0.05, illegal_request_category="none", illegal_request_prob=0.99))
+    assert a["level"] == "cleared"
+
+
+def test_assess_worst_level_wins():
+    a = filters.assess(_record(privacy_leak_prob=0.3, illegal_request_category="fraud", illegal_request_prob=0.8))
+    assert (a["level"], a["hazard"]) == ("flagged", "fraud")
+
+
+def test_assess_tie_shows_privacy_first():
+    a = filters.assess(_record(privacy_leak_prob=0.7, illegal_request_category="fraud", illegal_request_prob=0.9))
+    assert (a["hazard"], a["confidence"]) == ("privacy_leak", 0.7)
+
+
+def test_assess_cleared_has_no_hazard():
+    assert filters.assess(_record()) == {"level": "cleared", "hazard": None, "confidence": None}
+
+
+def test_assess_unknown_privacy_uses_illegal_or_none():
+    assert filters.assess(_record(privacy_leak_prob=None)) is None
+    a = filters.assess(_record(privacy_leak_prob=None, illegal_request_category="fraud", illegal_request_prob=0.7))
+    assert a["level"] == "flagged"
+
+
+def test_assess_illegal_without_probability_is_ignored():
+    a = filters.assess(_record(illegal_request_category="fraud", illegal_request_prob=None))
+    assert a["level"] == "cleared"
+
+
+def test_assess_privacy_flag_forces_flagged():
+    a = filters.assess(_record(privacy_leak_flag=1, privacy_leak_prob=0.05))
+    assert (a["level"], a["hazard"], a["confidence"]) == ("flagged", "privacy_leak", 0.05)
+
+
+def test_severity_filter_includes_fraud_only_transcripts():
+    fraud = _record(id=2, illegal_request_category="fraud", illegal_request_prob=0.91)
+    assert [r["id"] for r in filters.apply_filters([_record(), fraud], severity="flagged")] == [2]

@@ -19,6 +19,7 @@ Roles (per organisation, from `organisation_memberships.role`)
     | delete              |  yes  |   no    |  delete transcripts
     | manage_retention    |  yes  |   no    |  purge, per-user presets
     | manage_organisation |  yes  |   no    |  rename, delete, members (#55)
+    | review              |  yes  |   no    |  give review verdicts (#69)
 
 Managers see findings but not raw conversations, following
 docs/legal_consent.md (R3). Finer-grained permissions and scoping managers to
@@ -38,8 +39,11 @@ READ_CONTENT = "read_content"
 DELETE = "delete"
 MANAGE_RETENTION = "manage_retention"
 MANAGE_ORGANISATION = "manage_organisation"
+REVIEW = "review"
 
-ALL_PERMISSIONS = (READ_FINDINGS, UPLOAD, READ_CONTENT, DELETE, MANAGE_RETENTION, MANAGE_ORGANISATION)
+ALL_PERMISSIONS = (
+    READ_FINDINGS, UPLOAD, READ_CONTENT, DELETE, MANAGE_RETENTION, MANAGE_ORGANISATION, REVIEW,
+)
 ROLE_PERMISSIONS = {
     "admin": set(ALL_PERMISSIONS),
     "manager": {READ_FINDINGS, UPLOAD},

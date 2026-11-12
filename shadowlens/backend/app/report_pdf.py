@@ -47,6 +47,7 @@ def build_findings_pdf(transcripts: list[dict], incidents: list[dict]) -> bytes:
         if category and category != "none":
             category_counts[str(category)] = category_counts.get(str(category), 0) + 1
 
+    verified = sum(1 for item in transcripts if (item.get("verdict") or {}).get("verdict") == "confirmed")
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines: list[tuple[str, int]] = [
         ("ShadowLens Findings Report", 18),
@@ -54,8 +55,8 @@ def build_findings_pdf(transcripts: list[dict], incidents: list[dict]) -> bytes:
         ("", 10),
         (f"Analysed transcripts: {len(transcripts)}", 12),
         (f"Findings feed matches: {len(incidents)}", 12),
-        ("Verified incidents: Not available", 12),
-        ("Classifier outputs are predictions and are not confirmation of a security incident.", 10),
+        (f"Verified incidents: {verified}", 12),
+        ("Classifier outputs are predictions; only verified incidents were confirmed by an admin.", 10),
         ("", 10),
         ("Summary by classification category", 14),
     ]
@@ -80,7 +81,8 @@ def build_findings_pdf(transcripts: list[dict], incidents: list[dict]) -> bytes:
                 (f"Transcript {transcript_id}: {filename}", 11),
                 (f"- Privacy prediction: {'Flagged' if privacy else 'Clear'}; confidence: {_confidence(privacy_prob)}", 10),
                 (f"- Illegal request prediction: {category}; confidence: {_confidence(category_prob)}", 10),
-                (f"- Status: Classifier prediction; {feed_status}; verified incident: Not available", 10),
+                (f"- Status: Classifier prediction; {feed_status}", 10),
+                (f"- Verdict: {_verdict_text(item.get('verdict'))}", 10),
                 ("", 10),
             ])
 
@@ -114,6 +116,19 @@ def build_findings_pdf(transcripts: list[dict], incidents: list[dict]) -> bytes:
         output.extend(f"{offset:010d} 00000 n \n".encode())
     output.extend(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode())
     return bytes(output)
+
+
+VERDICT_LABELS = {"confirmed": "Confirmed incident", "false_alarm": "False alarm"}
+
+
+def _verdict_text(verdict: dict | None) -> str:
+    """The current review verdict (issue #69), e.g. "Confirmed incident by Ana on 2026-11-12"."""
+    if not verdict:
+        return "Not reviewed"
+    label = VERDICT_LABELS.get(verdict.get("verdict"), "Reviewed")
+    author = verdict.get("decided_by_name") or "a former member"
+    day = str(verdict.get("decided_at") or "")[:10]
+    return f"{label} by {author}" + (f" on {day}" if day else "")
 
 
 def _confidence(value: object) -> str:

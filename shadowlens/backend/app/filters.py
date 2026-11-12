@@ -4,11 +4,13 @@ Query filters for the transcript and incident listings (issue #13).
 Filtering happens on the records as stored, using the same rules the rest
 of the system already speaks:
 
-  * Severity is the three-tier privacy zone from
+  * Severity is a three-tier level using the thresholds from
     `docs/confidence_threshold.md` (flagged >= 0.6, needs_review >= 0.15,
-    cleared below). It is derived from the stored probability, never
-    invented: a transcript without a stored probability belongs to no zone
-    and matches no severity filter.
+    cleared below), applied to every hazard: the privacy-leak probability
+    and the illegal-request probability (when the category is not `none`).
+    The worst hazard sets the level (issue #69). It is derived from stored
+    probabilities, never invented: a transcript with no known hazard
+    probability belongs to no level and matches no severity filter.
   * Date bounds are inclusive and applied to `uploaded_at`. Records with a
     missing or unparseable upload date never match a date range, same rule
     as the trends view (missing data is not zero).
@@ -29,25 +31,51 @@ FLAG_THRESHOLD = 0.6
 REVIEW_THRESHOLD = 0.15
 
 
-def severity_zone(record: dict) -> str | None:
-    """Return the privacy zone of a transcript record, or None when unknown.
+LEVEL_RANK = {"cleared": 0, "needs_review": 1, "flagged": 2}
 
-    The stored `privacy_leak_flag` is authoritative for the flagged zone, so
-    rows flagged by an earlier calibration stay flagged even if the stored
-    probability drifted.
-    """
-    if record.get("privacy_leak_flag") == 1:
-        return "flagged"
 
-    probability = record.get("privacy_leak_prob")
-    if probability is None:
-        return None
-
+def _level(probability: float) -> str:
     if probability >= FLAG_THRESHOLD:
         return "flagged"
     if probability >= REVIEW_THRESHOLD:
         return "needs_review"
     return "cleared"
+
+
+def assess(record: dict) -> dict | None:
+    """Level of a transcript, and the hazard and probability that set it.
+
+    Each hazard gets the same thresholds; the worst level wins and, on equal
+    levels, privacy leak is reported first. The stored `privacy_leak_flag` is
+    authoritative for flagged privacy, so rows flagged by an earlier
+    calibration stay flagged. Usage quality is not a hazard. Returns None
+    when no hazard probability is known; `hazard` and `confidence` are None
+    for cleared transcripts.
+    """
+    candidates = []  # (level, hazard, probability), privacy first for ties
+    privacy = record.get("privacy_leak_prob")
+    if record.get("privacy_leak_flag") == 1:
+        candidates.append(("flagged", "privacy_leak", privacy))
+    elif privacy is not None:
+        candidates.append((_level(privacy), "privacy_leak", privacy))
+
+    category = record.get("illegal_request_category")
+    illegal = record.get("illegal_request_prob")
+    if category not in (None, "", "none") and illegal is not None:
+        candidates.append((_level(illegal), str(category), illegal))
+
+    if not candidates:
+        return None
+    level, hazard, confidence = max(candidates, key=lambda c: LEVEL_RANK[c[0]])
+    if level == "cleared":
+        return {"level": "cleared", "hazard": None, "confidence": None}
+    return {"level": level, "hazard": hazard, "confidence": confidence}
+
+
+def severity_zone(record: dict) -> str | None:
+    """The transcript's level (see `assess`), or None when unknown."""
+    assessment = assess(record)
+    return assessment["level"] if assessment else None
 
 
 def parse_date_bound(value, field: str) -> datetime.date | None:

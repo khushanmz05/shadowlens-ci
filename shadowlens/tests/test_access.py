@@ -166,6 +166,7 @@ def test_manager_sees_findings_but_not_content(world):
         "read_findings": True, "upload": True,
         "read_content": False, "delete": False, "manage_retention": False,
         "manage_organisation": False,
+        "review": False,
     }
 
 
