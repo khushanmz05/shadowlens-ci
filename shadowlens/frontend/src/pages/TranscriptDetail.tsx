@@ -28,7 +28,7 @@ import type { TranscriptDetail } from '@/lib/types'
 const percent = (value: number | null | undefined) => value == null ? 'Unavailable' : `${Math.round(value * 100)}%`
 const received = (iso: string | undefined) => {
   const date = parseServerTime(iso)
-  return date ? date.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown date'
+  return date ? date.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'on an unknown date'
 }
 
 function Facts({ title, note, items }: { title: string; note?: string; items: [string, React.ReactNode][] }) {
@@ -96,7 +96,7 @@ function TranscriptDetailPage() {
   const remove = async () => {
     await sendJson(`/transcripts/${item.id}`, { method: 'DELETE' })
     toast.success('Transcript deleted')
-    navigate(listTarget)
+    navigate(listTarget, { replace: true })
   }
   const download = () => downloadFile(`/transcripts/${item.id}/report.pdf`, `shadowlens-transcript-${item.id}.pdf`)
     .catch(reason => toast.error(reason instanceof Error ? reason.message : 'The PDF could not be downloaded'))
@@ -116,7 +116,9 @@ function TranscriptDetailPage() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <LevelBadge level={item.level}/>
               <HazardLabel hazard={item.hazard}/>
-              {item.confidence != null && <span className="text-ink tabular-nums">{formatConfidence(item.confidence)} confidence</span>}
+              {item.confidence != null
+                ? <span className="text-ink tabular-nums">{formatConfidence(item.confidence)} confidence</span>
+                : <span className="text-sm text-muted-ink">Confidence unavailable</span>}
             </div>
           </div>
           <div className="grid gap-1.5">
@@ -142,7 +144,7 @@ function TranscriptDetailPage() {
         <Conversation detail={item}/>
       </div>
 
-      <aside data-margin aria-label="Verdict, history and retention" className="grid gap-5 xl:sticky xl:top-6">
+      <aside data-margin aria-label="Verdict, history and retention" className="grid gap-5 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto">
         {item.permissions?.review && <VerdictControls transcriptId={item.id} current={item.verdict?.verdict} purged={!!item.content_purged_at} onSaved={setItem}/>}
         <VerdictHistory verdict={item.verdict} history={item.verdict_history}/>
         <section aria-labelledby="retention-title" className="grid gap-1.5 rounded-[10px] border border-hairline bg-surface p-4">

@@ -61,6 +61,8 @@ function Transcripts() {
         actions={<Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>}
       />
       <TranscriptToolbar params={params} onChange={change}/>
+      {/* Announces the result count after each search or filter change (WCAG 4.1.3). */}
+      <p role="status" className="sr-only">{sorted && records?.length ? (sorted.length ? `${sorted.length} transcript${sorted.length === 1 ? '' : 's'}` : 'No transcripts match these filters') : ''}</p>
 
       {error ? <ErrorState message={error} onRetry={load}/>
         : !records || !view ? <TableSkeleton columns={6} rows={8}/>

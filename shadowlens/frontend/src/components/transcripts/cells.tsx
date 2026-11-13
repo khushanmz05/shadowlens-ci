@@ -10,6 +10,13 @@ export const CELL_CLASS = 'border-t-0 px-2.5 py-3 text-[15px] xl:px-4'
 
 export const formatConfidence = (value: number | null | undefined) => value == null ? '—' : `${Math.round(value * 100)}%`
 
+/** A confidence cell: missing reads "Unavailable" to screen readers, a dash on screen. */
+export function ConfidenceValue({ value }: { value: number | null | undefined }) {
+  return value == null
+    ? <><span aria-hidden="true" className="text-muted-ink">—</span><span className="sr-only">Unavailable</span></>
+    : <>{formatConfidence(value)}</>
+}
+
 /** File name (a link to the transcript when `linkState` is given) with the uploader underneath. */
 export function FileCell({ record, linkState, className }: { record: Transcript; linkState?: unknown; className?: string }) {
   const name = linkState === undefined
