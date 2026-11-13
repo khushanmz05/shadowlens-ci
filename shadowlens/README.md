@@ -67,15 +67,15 @@ npm run dev
 
 ## Current frontend capabilities
 
-- Overview dashboard with real transcript, privacy, classification, and clear-rate data
-- Searchable transcript list with privacy and usage-quality labels
-- Transcript detail inspection with classifier findings and usage metrics
+- Needs attention home: a 30-day awareness strip and the queue of transcripts awaiting a verdict
+- Transcripts list with search, level, hazard, verdict and date filters, sortable columns and pages, all kept in the URL
+- Transcript detail led by the classifier prediction and verdict, with the conversation, findings, metrics, verdict history and retention
 - Character-based metrics such as transcript length, human/AI content, and share ratios
 - Honest unavailable states for metrics that the backend does not provide
 - Flagged incidents feed and findings report
 - PDF export for the findings report and individual transcripts
 - Single-file and bulk transcript upload
-- Responsive navigation with Overview, Transcripts, Incidents, and Findings report sections
+- Responsive navigation with Needs attention, Transcripts, Incidents, Usage trends, Reports and Organisation sections
 - Resources section reserved for About, GDPR/privacy, and Settings features
 
 Metrics such as token usage, estimated cost, tool calls, and external tool calls

@@ -66,6 +66,9 @@ try {
     }, [email, password])
     if (status !== 200) throw new Error(`Sign-in failed (${status})`)
 
+    // Reload so the signed-in app adds the active organisation header to fetch;
+    // otherwise the list comes from the default organisation and the detail 404s.
+    await page.reload(); await page.waitForLoadState('networkidle')
     const firstId = await page.evaluate(async () => {
       const response = await fetch('/api/transcripts')
       const items = response.ok ? await response.json() : []
