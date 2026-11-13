@@ -1,22 +1,89 @@
-import { useEffect, useMemo, useState } from 'react'
-import { NavLink } from 'react-router-dom'
-import { Search, Upload, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Upload, X } from 'lucide-react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { useAuth } from '@/auth'
+import PageHeader from '@/components/layout/PageHeader'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/states'
+import Pager from '@/components/transcripts/Pager'
+import TranscriptListTable from '@/components/transcripts/TranscriptListTable'
+import TranscriptToolbar from '@/components/transcripts/TranscriptToolbar'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { getJson } from '@/lib/api'
-import { LegacyErrorState } from '@/components/states'
-import { FilteredEmptyState } from '@/components/states'
-import TranscriptTable from '@/components/transcripts/TranscriptTable'
-import { useFilteredRecords } from '@/hooks/useFilteredRecords'
-import FilterBar from '@/components/FilterBar'
-import { EMPTY_FILTERS, countActive, type Filters, type Organisation } from '@/components/FilterBar'
+import { DEFAULT_PARAMS, filterTranscripts, paginate, parseListParams, sortTranscripts, toSearch, withChange, type ListParams, type SortKey } from '@/lib/transcriptList'
+import type { Transcript } from '@/lib/types'
+
+// Every transcript in the active organisation (issue #67, spec §8). Search,
+// filters, sort and page live in the URL, so a view can be reloaded or shared.
+
+const ASCENDING_FIRST: SortKey[] = ['file', 'hazard']
 
 function Transcripts() {
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
-  const [organisations, setOrganisations] = useState<Organisation[]>([])
-  const [query, setQuery] = useState('')
-  const { items, error, loading } = useFilteredRecords('/transcripts', filters)
-  useEffect(() => { getJson<Organisation[]>('/organisations').then(setOrganisations).catch(() => setOrganisations([])) }, [])
-  const filtered = useMemo(() => items.filter(x => x.filename.toLowerCase().includes(query.toLowerCase())), [items, query])
-  const anyFilter = countActive(filters) > 0
-  return <section className="page"><div className="section-heading intro"><div><span className="eyebrow">ANALYSIS LIBRARY</span><h2>Transcripts</h2><p>Search and inspect every analyzed conversation.</p></div><NavLink className="upload-button" to="/upload"><Upload size={16}/>Upload</NavLink></div><FilterBar filters={filters} onChange={setFilters} organisations={organisations}/><div className="toolbar"><div className="search"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search filenames..."/>{query && <button onClick={() => setQuery('')}><X size={15}/></button>}</div><span className="result-count">{loading ? 'Loading…' : `${filtered.length} record${filtered.length === 1 ? '' : 's'}`}</span></div>{error ? <LegacyErrorState message={error}/> : loading ? <div className="loading workspace-loading">Loading transcripts…</div> : filtered.length ? <TranscriptTable items={filtered} paginate pageSize={10}/> : anyFilter ? <FilteredEmptyState onClear={() => setFilters(EMPTY_FILTERS)}/> : <TranscriptTable items={filtered}/>}</section> }
+  const { activeOrganisation } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { search } = useLocation()
+  const params = useMemo(() => parseListParams(searchParams), [searchParams])
+  const [records, setRecords] = useState<Transcript[] | null>(null)
+  const [error, setError] = useState('')
+  const [now, setNow] = useState(() => new Date())
+
+  const load = useCallback(() => {
+    let cancelled = false
+    setError('')
+    setRecords(null)
+    getJson<Transcript[]>('/transcripts')
+      .then(items => { if (!cancelled) { setRecords(items); setNow(new Date()) } })
+      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason)) })
+    return () => { cancelled = true }
+  }, [])
+  useEffect(load, [load])
+
+  // Page changes add a history entry (Back returns to the previous page);
+  // search, filter and sort changes replace the current one.
+  const change = useCallback((patch: Partial<ListParams>) => {
+    const next = withChange(parseListParams(new URLSearchParams(window.location.search)), patch)
+    const onlyPage = Object.keys(patch).every(key => key === 'page')
+    setSearchParams(toSearch(next), { replace: !onlyPage })
+  }, [setSearchParams])
+
+  const sorted = useMemo(() => records && sortTranscripts(filterTranscripts(records, params), params.sort, params.dir), [records, params])
+  const view = sorted && paginate(sorted, params.page)
+
+  const onSort = (key: SortKey) => change(key === params.sort
+    ? { dir: params.dir === 'asc' ? 'desc' : 'asc' }
+    : { sort: key, dir: ASCENDING_FIRST.includes(key) ? 'asc' : 'desc' })
+  const clear = () => change({ q: DEFAULT_PARAMS.q, level: '', hazard: '', verdict: '', from: '', to: '' })
+
+  return (
+    <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+      <PageHeader
+        title="Transcripts"
+        description={`Every analysed transcript in ${activeOrganisation?.organisation_name ?? 'this organisation'}`}
+        actions={<Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>}
+      />
+      <TranscriptToolbar params={params} onChange={change}/>
+
+      {error ? <ErrorState message={error} onRetry={load}/>
+        : !records || !view ? <TableSkeleton columns={6} rows={8}/>
+        : records.length === 0 ? (
+          <EmptyState
+            title="No transcripts yet"
+            description="Upload .txt or .json conversations to analyse them."
+            action={<Link to="/upload" className={buttonVariants({ variant: 'secondary' })}>Upload transcripts</Link>}
+          />
+        ) : view.rows.length === 0 ? (
+          <EmptyState
+            title="No transcripts match these filters"
+            description="Try a wider date range or fewer filters."
+            action={<Button variant="secondary" onClick={clear}><X aria-hidden="true"/>Clear filters</Button>}
+          />
+        ) : (
+          <section aria-label="Transcripts" data-list className="overflow-hidden rounded-[10px] border border-hairline bg-surface">
+            <TranscriptListTable rows={view.rows} sort={params.sort} dir={params.dir} onSort={onSort} now={now} linkState={{ from: search }}/>
+            <Pager page={view.page} pageCount={view.pageCount} start={view.start} end={view.end} total={sorted!.length} onPage={page => change({ page })}/>
+          </section>
+        )}
+    </div>
+  )
+}
 
 export default Transcripts
