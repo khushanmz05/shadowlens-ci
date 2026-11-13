@@ -1,0 +1,39 @@
+// Unit tests for the Transcript detail helpers (issue #67, PR 3).
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { contentState, retentionLine, roleLabel } from '../src/lib/transcriptDetail.ts'
+import type { TranscriptDetail } from '../src/lib/types.ts'
+
+const d = (partial: Partial<TranscriptDetail>): TranscriptDetail => ({ id: 1, filename: 'a.txt', ...partial })
+
+test('roleLabel names each speaker, case-insensitive', () => {
+  assert.equal(roleLabel('user'), 'Person')
+  assert.equal(roleLabel('Human'), 'Person')
+  assert.equal(roleLabel('assistant'), 'AI assistant')
+  assert.equal(roleLabel('AI'), 'AI assistant')
+  assert.equal(roleLabel('system'), 'System')
+  assert.equal(roleLabel('tool'), 'Tool')
+  assert.equal(roleLabel('unknown'), 'Unknown speaker')
+  assert.equal(roleLabel(''), 'Unknown speaker')
+})
+
+test('contentState: restricted, purged, entries, text, empty', () => {
+  assert.equal(contentState(d({ content_restricted: true, content_purged_at: '2026-11-01T10:00:00' })), 'restricted')
+  assert.equal(contentState(d({ content_purged_at: '2026-11-01T10:00:00', content: null })), 'purged')
+  assert.equal(contentState(d({ parsed_entries: [{ role: 'user', content: 'hi' }], content: 'hi' })), 'entries')
+  assert.equal(contentState(d({ parsed_entries: [], content: 'plain text' })), 'text')
+  assert.equal(contentState(d({ parsed_entries: [], content: '   ' })), 'empty')
+  assert.equal(contentState(d({})), 'empty')
+})
+
+test('retentionLine: kept, removed, unknown', () => {
+  assert.equal(
+    retentionLine(d({ content_expires_at: '2026-12-12T10:00:00+00:00', record_expires_at: '2027-11-12T10:00:00+00:00' })),
+    'Conversation kept until 12 Dec 2026 · findings until 12 Nov 2027',
+  )
+  assert.equal(
+    retentionLine(d({ content_purged_at: '2026-11-01T10:00:00', record_expires_at: '2027-11-01T10:00:00' })),
+    'Conversation removed on 1 Nov 2026 under the retention policy · findings kept until 1 Nov 2027',
+  )
+  assert.equal(retentionLine(d({})), 'Retention dates unavailable')
+})

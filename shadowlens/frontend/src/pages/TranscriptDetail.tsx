@@ -1,16 +1,171 @@
-import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Clock, Download, Lock, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeft, Download, Trash2 } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { toast } from 'sonner'
 import { downloadFile } from '@/auth'
-import { getJson, API } from '@/lib/api'
-import { formatDay, unknownMetric } from '@/lib/format'
+import ConfirmDialog from '@/components/ConfirmDialog'
+import HazardLabel, { HAZARDS } from '@/components/HazardLabel'
+import LevelBadge from '@/components/LevelBadge'
+import PageHeader from '@/components/layout/PageHeader'
+import { ErrorState } from '@/components/states'
+import { formatConfidence } from '@/components/transcripts/cells'
+import Conversation from '@/components/transcripts/Conversation'
+import VerdictControls from '@/components/transcripts/VerdictControls'
+import VerdictHistory from '@/components/transcripts/VerdictHistory'
+import VerdictBadge from '@/components/VerdictBadge'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { getJson, sendJson } from '@/lib/api'
+import { unknownMetric } from '@/lib/format'
+import { parseServerTime } from '@/lib/time'
+import { retentionLine } from '@/lib/transcriptDetail'
 import type { TranscriptDetail } from '@/lib/types'
-import ReviewPanel from '@/components/ReviewPanel'
-import { LegacyErrorState } from '@/components/states'
 
-const RETENTION_LABELS: Record<string, string> = { '1_week': '1 week', '1_month': '1 month', '1_year': '1 year' }
+// One transcript (issue #67, spec §8): the verdict summary first, then the
+// admin's verdict controls, findings, metrics and the conversation; verdict
+// history and retention in the margin; delete in its own danger zone.
 
-function TranscriptDetailPage() { const { id } = useParams(); const navigate = useNavigate(); const [item, setItem] = useState<TranscriptDetail | null>(null); const [error, setError] = useState(''); const [deleting, setDeleting] = useState(false); useEffect(() => { getJson<TranscriptDetail>(`/transcripts/${id}`).then(setItem).catch(e => setError(e.message)) }, [id]); async function remove() { if (!item || !window.confirm(`Permanently delete "${item.filename}" and all its findings? This cannot be undone.`)) return; setDeleting(true); try { const res = await fetch(`${API}/transcripts/${item.id}`, { method: 'DELETE' }); if (!res.ok && res.status !== 404) throw new Error(`Delete failed (${res.status})`); navigate('/transcripts') } catch (err) { setError(err instanceof Error ? err.message : 'Delete failed'); setDeleting(false) } } if (error) return <section className="page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back</button><LegacyErrorState message={error}/></section>; if (!item) return <section className="page"><div className="loading">Loading transcript…</div></section>; const m = item.usage_metrics || {}; return <section className="page detail-page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back to transcripts</button><div className="detail-title"><div><span className="eyebrow">TRANSCRIPT INSPECTION</span><h2>{item.filename}</h2><p>Record {item.id} · {item.uploaded_at ? new Date(item.uploaded_at).toLocaleString() : 'Upload date unavailable'}</p><p className="retention-note"><Clock size={13}/>{item.content_purged_at ? `Content removed on ${formatDay(item.content_purged_at)} · findings kept until ${formatDay(item.record_expires_at)}` : item.content_expires_at ? `Content kept until ${formatDay(item.content_expires_at)} (${RETENTION_LABELS[item.retention_preset ?? ''] ?? 'default'} retention) · findings until ${formatDay(item.record_expires_at)}` : 'Retention date unavailable: upload date unknown'}</p></div><div className="detail-actions"><span className={`pill ${item.privacy_leak_flag ? 'danger' : 'safe'}`}>{item.privacy_leak_flag ? 'Privacy flagged' : 'No privacy flag'}</span><button type="button" className="upload-button" onClick={() => downloadFile(`/transcripts/${item.id}/report.pdf`, `shadowlens-transcript-${item.id}.pdf`).catch(e => setError(e.message))}><Download size={15}/>Download PDF</button>{item.permissions?.delete && <button type="button" className="danger-button" onClick={remove} disabled={deleting}><Trash2 size={15}/>{deleting ? 'Deleting…' : 'Delete'}</button>}</div></div><ReviewPanel<TranscriptDetail> transcriptId={item.id} verdict={item.verdict} history={item.verdict_history} canReview={!!item.permissions?.review} onSaved={setItem}/><div className="detail-grid"><div className="panel"><div className="panel-heading"><h3>Usage metrics</h3><span className="muted">Characters, not tokens</span></div><div className="metric-grid"><Metric label="Transcript length" value={unknownMetric(m.transcript_length)}/><Metric label="Human content" value={unknownMetric(m.human_content_chars)}/><Metric label="AI content" value={unknownMetric(m.ai_content_chars)}/><Metric label="Human share" value={m.human_share_percent == null ? 'Unavailable' : `${m.human_share_percent}%`}/><Metric label="AI share" value={m.ai_share_percent == null ? 'Unavailable' : `${m.ai_share_percent}%`}/><Metric label="Tool calls" value={unknownMetric(m.tool_calls)}/></div></div><div className="panel"><div className="panel-heading"><h3>Classifier findings</h3></div><div className="finding"><span>Privacy leak probability</span><strong>{item.privacy_leak_prob == null ? 'Unavailable' : `${Math.round(item.privacy_leak_prob*100)}%`}</strong></div><div className="finding"><span>Illegal request category</span><strong>{item.illegal_request_category || 'Unavailable'}</strong></div><div className="finding"><span>Usage quality</span><strong>{item.usage_quality_label || 'Unavailable'}</strong></div></div></div><div className="panel transcript-content"><div className="panel-heading"><h3>Conversation content</h3><span className="muted">{item.content_restricted ? 'Restricted' : `${item.parsed_entries?.length ?? 0} parsed entries`}</span></div>{item.content_restricted ? <div className="purged-state"><Lock size={20}/><div><strong>Conversation hidden</strong><p>Managers see classification findings and metrics only. Raw conversation text is limited to organisation admins (see the legal and consent write-up).</p></div></div> : item.content_purged_at ? <div className="purged-state"><Clock size={20}/><div><strong>Content removed under the retention policy</strong><p>The conversation text was deleted on {formatDay(item.content_purged_at)}. Classification findings and usage metrics are kept until {formatDay(item.record_expires_at)}.</p></div></div> : <pre>{item.content || 'Content unavailable for this transcript.'}</pre>}</div></section> }
-function Metric({ label, value }: { label: string; value: string }) { return <div className="metric"><span>{label}</span><strong className={value === 'Unavailable' ? 'unavailable' : ''}>{value}</strong></div> }
+const percent = (value: number | null | undefined) => value == null ? 'Unavailable' : `${Math.round(value * 100)}%`
+const received = (iso: string | undefined) => {
+  const date = parseServerTime(iso)
+  return date ? date.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown date'
+}
+
+function Facts({ title, note, items }: { title: string; note?: string; items: [string, React.ReactNode][] }) {
+  return (
+    <section aria-label={title} className="grid gap-3 rounded-[10px] border border-hairline bg-surface p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-base font-bold text-ink">{title}</h2>
+        {note && <p className="text-[13px] text-muted-ink">{note}</p>}
+      </div>
+      <dl className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-3 border-t border-hairline py-2.5">
+            <dt className="text-sm text-muted-ink">{label}</dt>
+            <dd className={`text-right tabular-nums ${value === 'Unavailable' ? 'text-sm text-muted-ink' : 'font-bold text-ink'}`}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function TranscriptDetailPage() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const listTarget = `/transcripts${typeof location.state?.from === 'string' ? location.state.from : ''}`
+  const [item, setItem] = useState<TranscriptDetail | null>(null)
+  const [error, setError] = useState('')
+
+  const load = useCallback(() => {
+    let cancelled = false
+    setError('')
+    setItem(null)
+    getJson<TranscriptDetail>(`/transcripts/${id}`)
+      .then(detail => { if (!cancelled) setItem(detail) })
+      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason)) })
+    return () => { cancelled = true }
+  }, [id])
+  useEffect(load, [load])
+
+  const back = (
+    <Link to={listTarget} className="inline-flex w-max items-center gap-1.5 rounded text-sm font-bold text-shell underline-offset-4 hover:underline">
+      <ArrowLeft aria-hidden="true" size={16}/>All transcripts
+    </Link>
+  )
+  const shell = (children: React.ReactNode) => (
+    <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">{back}{children}</div>
+  )
+
+  if (error) return shell(<ErrorState message={error} onRetry={load}/>)
+  if (!item) return shell(
+    <div aria-busy="true" aria-label="Loading" className="grid gap-5">
+      <Skeleton className="h-10 w-80 max-w-full rounded-lg bg-surface"/>
+      <Skeleton className="h-20 rounded-[10px] bg-surface"/>
+      <Skeleton className="h-64 rounded-[10px] bg-surface"/>
+    </div>,
+  )
+
+  const m = item.usage_metrics || {}
+  const category = item.illegal_request_category
+  const remove = async () => {
+    await sendJson(`/transcripts/${item.id}`, { method: 'DELETE' })
+    toast.success('Transcript deleted')
+    navigate(listTarget)
+  }
+  const download = () => downloadFile(`/transcripts/${item.id}/report.pdf`, `shadowlens-transcript-${item.id}.pdf`)
+    .catch(reason => toast.error(reason instanceof Error ? reason.message : 'The PDF could not be downloaded'))
+
+  return shell(<>
+    <PageHeader
+      title={item.filename}
+      description={`Received ${received(item.uploaded_at)}${item.uploaded_by_name ? ` · uploaded by ${item.uploaded_by_name}` : ''}`}
+      actions={<Button variant="secondary" onClick={download}><Download aria-hidden="true"/>Download PDF</Button>}
+    />
+
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
+      <div data-main className="grid min-w-0 gap-5">
+        <section aria-label="Summary" data-summary className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] border border-hairline bg-surface p-4">
+          <div className="grid gap-1.5">
+            <p className="text-[13px] text-muted-ink">Classifier prediction</p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <LevelBadge level={item.level}/>
+              <HazardLabel hazard={item.hazard}/>
+              {item.confidence != null && <span className="text-ink tabular-nums">{formatConfidence(item.confidence)} confidence</span>}
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <p className="text-[13px] text-muted-ink">Verdict</p>
+            <VerdictBadge verdict={item.verdict}/>
+          </div>
+        </section>
+
+        {item.permissions?.review && <VerdictControls transcriptId={item.id} onSaved={setItem}/>}
+
+        <Facts title="Findings" items={[
+          ['Privacy leak probability', percent(item.privacy_leak_prob)],
+          ['Illegal request', category == null ? 'Unavailable' : category === 'none' ? 'None' : HAZARDS[category]?.label ?? category],
+          ['Illegal request probability', percent(item.illegal_request_prob)],
+          ['Usage quality', item.usage_quality_label ? item.usage_quality_label.charAt(0).toUpperCase() + item.usage_quality_label.slice(1) : 'Unavailable'],
+        ]}/>
+        <Facts title="Metrics" note="Characters, not tokens" items={[
+          ['Transcript length', unknownMetric(m.transcript_length)],
+          ['Human content', unknownMetric(m.human_content_chars)],
+          ['AI content', unknownMetric(m.ai_content_chars)],
+          ['Human share', m.human_share_percent == null ? 'Unavailable' : `${m.human_share_percent}%`],
+          ['AI share', m.ai_share_percent == null ? 'Unavailable' : `${m.ai_share_percent}%`],
+          ['Tool calls', unknownMetric(m.tool_calls)],
+        ]}/>
+        <Conversation detail={item}/>
+      </div>
+
+      <aside data-margin aria-label="Verdict history and retention" className="grid gap-5">
+        <VerdictHistory verdict={item.verdict} history={item.verdict_history}/>
+        <section aria-labelledby="retention-title" className="grid gap-1.5 rounded-[10px] border border-hairline bg-surface p-4">
+          <h2 id="retention-title" className="text-base font-bold text-ink">Retention</h2>
+          <p className="text-sm text-muted-ink">{retentionLine(item)}</p>
+        </section>
+      </aside>
+    </div>
+
+    {item.permissions?.delete && (
+      <section aria-labelledby="danger-title" className="flex flex-wrap items-center justify-between gap-4 rounded-[10px] border border-hairline bg-surface p-4">
+        <div className="grid gap-1">
+          <h2 id="danger-title" className="text-base font-bold text-ink">Danger zone</h2>
+          <p className="text-sm text-muted-ink">Deleting removes the transcript, its findings and its verdicts for everyone in the organisation.</p>
+        </div>
+        <ConfirmDialog
+          title={`Delete ${item.filename}?`}
+          description="This permanently deletes the transcript, its findings and its verdicts. It cannot be undone."
+          confirmLabel="Delete transcript"
+          destructive
+          onConfirm={remove}
+          trigger={<Button variant="destructive"><Trash2 aria-hidden="true"/>Delete transcript</Button>}
+        />
+      </section>
+    )}
+  </>)
+}
 
 export default TranscriptDetailPage
