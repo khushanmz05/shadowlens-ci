@@ -54,7 +54,11 @@ function TranscriptDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const listTarget = `/transcripts${typeof location.state?.from === 'string' ? location.state.from : ''}`
+  // Back to where the reader came from: the filtered list, or Needs attention.
+  const state = location.state as { from?: unknown; backTo?: unknown } | null
+  const fromAttention = typeof state?.backTo === 'string' && state.backTo.startsWith('/')
+  const listTarget = fromAttention ? state!.backTo as string : `/transcripts${typeof state?.from === 'string' ? state.from : ''}`
+  const backLabel = fromAttention ? 'Needs attention' : 'All transcripts'
   const [item, setItem] = useState<TranscriptDetail | null>(null)
   const [error, setError] = useState('')
 
@@ -71,7 +75,7 @@ function TranscriptDetailPage() {
 
   const back = (
     <Link to={listTarget} className="inline-flex w-max items-center gap-1.5 rounded text-sm font-bold text-shell underline-offset-4 hover:underline">
-      <ArrowLeft aria-hidden="true" size={16}/>All transcripts
+      <ArrowLeft aria-hidden="true" size={16}/>{backLabel}
     </Link>
   )
   const shell = (children: React.ReactNode) => (
@@ -121,8 +125,6 @@ function TranscriptDetailPage() {
           </div>
         </section>
 
-        {item.permissions?.review && <VerdictControls transcriptId={item.id} onSaved={setItem}/>}
-
         <Facts title="Findings" items={[
           ['Privacy leak probability', percent(item.privacy_leak_prob)],
           ['Illegal request', category == null ? 'Unavailable' : category === 'none' ? 'None' : HAZARDS[category]?.label ?? category],
@@ -140,7 +142,8 @@ function TranscriptDetailPage() {
         <Conversation detail={item}/>
       </div>
 
-      <aside data-margin aria-label="Verdict history and retention" className="grid gap-5">
+      <aside data-margin aria-label="Verdict, history and retention" className="grid gap-5 xl:sticky xl:top-6">
+        {item.permissions?.review && <VerdictControls transcriptId={item.id} current={item.verdict?.verdict} purged={!!item.content_purged_at} onSaved={setItem}/>}
         <VerdictHistory verdict={item.verdict} history={item.verdict_history}/>
         <section aria-labelledby="retention-title" className="grid gap-1.5 rounded-[10px] border border-hairline bg-surface p-4">
           <h2 id="retention-title" className="text-base font-bold text-ink">Retention</h2>

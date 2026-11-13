@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import HazardLabel from '@/components/HazardLabel'
 import LevelBadge from '@/components/LevelBadge'
 import { CELL_CLASS, FileCell, HEAD_CLASS, formatConfidence } from '@/components/transcripts/cells'
@@ -15,6 +15,9 @@ const HEAD = HEAD_CLASS
 const CELL = CELL_CLASS
 
 export function AttentionTable({ rows, now }: { rows: Transcript[]; now: Date }) {
+  const location = useLocation()
+  // The detail page's back link returns here, with the chosen period and day.
+  const linkState = { backTo: location.pathname + location.search }
   return (
     <Table className="min-w-[600px]">
       <TableHeader>
@@ -40,7 +43,7 @@ export function AttentionTable({ rows, now }: { rows: Transcript[]; now: Date })
               <time dateTime={row.uploaded_at}>{formatReceived(row.uploaded_at, now)}</time>
             </TableCell>
             <TableCell className={cn(CELL, 'text-right')}>
-              <Link to={`/transcripts/${row.id}`} className="inline-flex min-h-6 items-center gap-1 rounded font-bold text-shell underline-offset-4 hover:underline">
+              <Link to={`/transcripts/${row.id}`} state={linkState} className="inline-flex min-h-6 items-center gap-1 rounded font-bold text-shell underline-offset-4 hover:underline">
                 Review<span className="sr-only"> {row.filename}</span><ChevronRight aria-hidden="true" size={16} className="hidden xl:block"/>
               </Link>
             </TableCell>

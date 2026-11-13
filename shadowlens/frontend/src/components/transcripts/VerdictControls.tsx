@@ -4,13 +4,16 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { sendJson } from '@/lib/api'
 import type { TranscriptDetail } from '@/lib/types'
+import { VERDICT_LABELS, type VerdictValue } from '@/components/ReviewPanel'
 
 // An admin's verdict (issues #69, #67): confirm an incident or mark a false
 // alarm, with an optional note. A failed save keeps the note and says why.
 
 const MAX_NOTE = 1000
 
-export function VerdictControls({ transcriptId, onSaved }: { transcriptId: string | number; onSaved: (detail: TranscriptDetail) => void }) {
+type Props = { transcriptId: string | number; current?: VerdictValue | null; purged?: boolean; onSaved: (detail: TranscriptDetail) => void }
+
+export function VerdictControls({ transcriptId, current, purged, onSaved }: Props) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState<'confirmed' | 'false_alarm' | null>(null)
   const [error, setError] = useState('')
@@ -36,8 +39,11 @@ export function VerdictControls({ transcriptId, onSaved }: { transcriptId: strin
   return (
     <section aria-labelledby="verdict-title" data-verdict-controls className="grid gap-3 rounded-[10px] border border-hairline bg-surface p-4">
       <div>
-        <h2 id="verdict-title" className="text-base font-bold text-ink">Your verdict</h2>
-        <p className="text-sm text-muted-ink">Recorded with your name. You can change it later; earlier verdicts stay in the history.</p>
+        <h2 id="verdict-title" className="text-base font-bold text-ink">{current ? 'Change verdict' : 'Your verdict'}</h2>
+        <p className="text-sm text-muted-ink">
+          {current ? `Currently ${VERDICT_LABELS[current].toLowerCase()}. ` : ''}Recorded with your name; earlier verdicts stay in the history.
+        </p>
+        {purged && <p className="mt-1.5 text-sm text-muted-ink">The conversation was removed, so this verdict rests on the findings only.</p>}
       </div>
       <label className="grid gap-1.5 text-sm text-ink">
         <span className="flex justify-between gap-2"><span>Note (optional)</span><span className="text-muted-ink tabular-nums" aria-hidden="true">{note.length} / {MAX_NOTE}</span></span>

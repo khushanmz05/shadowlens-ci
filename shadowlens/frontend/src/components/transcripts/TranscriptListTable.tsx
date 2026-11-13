@@ -52,7 +52,7 @@ export function TranscriptListTable({ rows, sort, dir, onSort, now, linkState }:
             <TableCell className={CELL_CLASS}><LevelBadge level={row.level}/></TableCell>
             <TableCell className={cn(CELL_CLASS, 'whitespace-normal')}><HazardLabel hazard={row.hazard}/>{!row.hazard && <span className="text-muted-ink">—</span>}</TableCell>
             <TableCell className={cn(CELL_CLASS, 'max-w-[8rem] whitespace-normal xl:max-w-[22rem]')}><FileCell record={row} linkState={linkState}/></TableCell>
-            <TableCell className={cn(CELL_CLASS, 'text-right tabular-nums')}>{formatConfidence(row.confidence)}</TableCell>
+            <TableCell className={cn(CELL_CLASS, 'text-right tabular-nums')}>{row.confidence == null ? <><span aria-hidden="true" className="text-muted-ink">—</span><span className="sr-only">Unavailable</span></> : formatConfidence(row.confidence)}</TableCell>
             <TableCell className={CELL_CLASS}><VerdictBadge verdict={row.verdict}/></TableCell>
             <TableCell className={cn(CELL_CLASS, 'text-right tabular-nums whitespace-normal xl:whitespace-nowrap')}><time dateTime={row.uploaded_at}>{formatReceived(row.uploaded_at, now)}</time></TableCell>
           </TableRow>

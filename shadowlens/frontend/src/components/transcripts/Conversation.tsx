@@ -13,7 +13,7 @@ function Notice({ icon: Icon, title, children }: { icon: LucideIcon; title: stri
       <Icon aria-hidden="true" size={20} strokeWidth={1.75} className="mt-0.5 shrink-0 text-muted-ink"/>
       <div className="grid gap-1">
         <p className="font-bold text-ink">{title}</p>
-        <p className="text-sm text-muted-ink">{children}</p>
+        <p className="text-sm text-pretty text-muted-ink">{children}</p>
       </div>
     </div>
   )
@@ -33,7 +33,7 @@ export function Conversation({ detail }: { detail: TranscriptDetail }) {
       )}
       {state === 'purged' && (
         <Notice icon={Clock} title="Conversation removed">
-          The text was deleted on {longDate(detail.content_purged_at)} under the retention policy.
+          The text was deleted{longDate(detail.content_purged_at) ? ` on ${longDate(detail.content_purged_at)}` : ''} under the retention policy.
           {detail.record_expires_at && <> Findings and metrics are kept until {longDate(detail.record_expires_at)}.</>}
         </Notice>
       )}
