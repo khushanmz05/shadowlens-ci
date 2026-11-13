@@ -6,7 +6,7 @@ import { VERDICT_LABELS } from '@/components/ReviewPanel'
 import DataTable, { type Features } from '@/components/DataTable'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
 
-/** Column definitions for every transcript listing (Overview, Transcripts, Incidents). */
+/** Column definitions for the Incidents listing; Transcripts and Needs attention have their own tables (#67). */
 const transcriptColumns: ColumnDef<Features, Transcript, any>[] = [
   {
     accessorKey: 'filename',
