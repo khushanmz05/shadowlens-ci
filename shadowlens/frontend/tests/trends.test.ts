@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  barLabel, barSegments, fillPeriods, formatScore, parseTrendParams, rangeLine, trendSearch,
+  barLabel, barSegments, fillPeriods, formatScore, parseTrendParams, rangeLine, tickLabel, trendSearch,
   type TrendPeriod, type Trends,
 } from '../src/lib/trends.ts'
 
@@ -38,6 +38,7 @@ test('rangeLine names the count, the range and the bucket', () => {
   assert.equal(rangeLine(trends([period('2026-05', 'May 2026'), period('2026-11', 'November 2026')])), '2 transcripts · May 2026 – November 2026 · monthly')
   assert.equal(rangeLine(trends([period('2026-11-02', 'Week of 2 Nov 2026')], 1, 'week')), '1 transcript · Week of 2 Nov 2026 · weekly')
   assert.equal(rangeLine(trends([], 3)), '3 transcripts · no upload dates')
+  assert.equal(rangeLine(trends([], 0)), '0 transcripts')
 })
 
 test('fillPeriods adds empty months, weeks and days between the first and last', () => {
@@ -63,4 +64,13 @@ test('barLabel reads every count, the average and the period', () => {
     'November 2026: 7 transcripts. Poor 2, Adequate 3, Excellent 1, No classification 1. Average score 2.00 / 5.',
   )
   assert.equal(barLabel({ ...period('2026-12', 'December 2026', dist()), average_score: null }, LEVELS), 'December 2026: no transcripts.')
+})
+
+test('tickLabel: short labels, the year on the first tick and in January, sparse for days and weeks', () => {
+  const months = fillPeriods([period('2026-11', 'November 2026'), period('2027-02', 'February 2027')], 'month')
+  assert.deepEqual(months.map((p, i) => tickLabel(p, i, 'month')), ['Nov 2026', 'Dec', 'Jan 2027', 'Feb'])
+  const days = fillPeriods([period('2026-11-01', '1 Nov 2026'), period('2026-11-15', '15 Nov 2026')], 'day')
+  assert.deepEqual(days.map((p, i) => tickLabel(p, i, 'day')).filter(Boolean), ['1 Nov', '8 Nov', '15 Nov'])
+  const weeks = fillPeriods([period('2026-10-05', 'Week of 5 Oct 2026'), period('2026-11-30', 'Week of 30 Nov 2026')], 'week')
+  assert.deepEqual(weeks.map((p, i) => tickLabel(p, i, 'week')).filter(Boolean), ['5 Oct', '2 Nov', '30 Nov'])
 })

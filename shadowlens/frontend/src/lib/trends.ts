@@ -78,6 +78,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 export function rangeLine(data: Trends): string {
   const count = plural(data.summary.total_transcripts, 'transcript')
   const { periods } = data
+  if (!data.summary.total_transcripts) return count
   if (!periods.length) return `${count} · no upload dates`
   const first = periods[0].label, last = periods[periods.length - 1].label
   return `${count} · ${first === last ? first : `${first} – ${last}`} · ${BUCKET_ADVERBS[data.bucket]}`
@@ -134,4 +135,12 @@ export function barLabel(period: TrendPeriod, levels: string[]): string {
   if (!period.total_transcripts) return `${period.label}: no transcripts.`
   const parts = barSegments(period, levels).map(s => `${qualityLabel(s.level)} ${s.count}`).join(', ')
   return `${period.label}: ${plural(period.total_transcripts, 'transcript')}. ${parts}. Average score ${formatScore(period.average_score)}.`
+}
+
+/** The x-axis label under a bar, or '' for none: every month (year on the first and on January), every 4th week, every 7th day. */
+export function tickLabel(period: TrendPeriod, index: number, bucket: Bucket): string {
+  const date = fromKey(period.period)
+  const month = MONTHS[date.getUTCMonth()].slice(0, 3)
+  if (bucket === 'month') return index === 0 || date.getUTCMonth() === 0 ? `${month} ${date.getUTCFullYear()}` : month
+  return index % (bucket === 'week' ? 4 : 7) === 0 ? `${date.getUTCDate()} ${month}` : ''
 }
