@@ -75,3 +75,11 @@ test('removeRow, clearFinished and needsVerdict', () => {
   assert.equal(rows.length, 2)
   assert.deepEqual(clearFinished(rows), [])
 })
+
+test('formatBytes: singular byte, KB, MB', async () => {
+  const { formatBytes } = await import('../src/lib/format.ts')
+  assert.equal(formatBytes(1), '1 byte')
+  assert.equal(formatBytes(0), '0 bytes')
+  assert.equal(formatBytes(2048), '2 KB')
+  assert.equal(formatBytes(2 * 1024 * 1024), '2 MB')
+})

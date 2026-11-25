@@ -1,23 +1,136 @@
-import { useEffect, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Building2, ChevronRight, FileText, Upload, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { RotateCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 import { useAuth } from '@/auth'
-import { getJson, API, readError } from '@/lib/api'
+import PageHeader from '@/components/layout/PageHeader'
+import { EmptyState } from '@/components/states'
+import DropZone from '@/components/upload/DropZone'
+import FileList from '@/components/upload/FileList'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { API, getJson, readError } from '@/lib/api'
 import { formatBytes } from '@/lib/format'
 import type { Transcript } from '@/lib/types'
+import {
+  addFiles, clearFinished, needsVerdict, nextWaiting, removeRow, retryFailed, startLabel, summaryLine, updateRow,
+  type UploadLimits, type UploadRow,
+} from '@/lib/upload'
 
-type UploadLimits = { max_file_bytes: number; max_bulk_files: number; allowed_extensions: string[] }
-// Client-side mirror of backend/app/validation.py; the backend stays authoritative.
-function fileIssue(file: File, limits: UploadLimits | null) {
-  if (!limits) return ''
-  const dot = file.name.lastIndexOf('.')
-  const extension = dot > 0 ? file.name.slice(dot).toLowerCase() : ''
-  if (!limits.allowed_extensions.includes(extension)) return `Unsupported type · use ${limits.allowed_extensions.join(' or ')}`
-  if (file.size > limits.max_file_bytes) return `Too large · limit ${formatBytes(limits.max_file_bytes)}`
-  if (file.size === 0) return 'Empty file'
-  return ''
+// Upload transcripts into the active organisation (issue #67, spec §8). Files
+// are sent one at a time to POST /api/transcripts, so each row shows its own
+// status. The organisation is pinned when analysis starts: every file of the
+// batch goes where the page said, even if the switcher changes meanwhile.
+
+function UploadPage() {
+  const { activeOrganisation } = useAuth()
+  const [limits, setLimits] = useState<UploadLimits | null>(null)
+  const [rows, setRows] = useState<UploadRow[]>([])
+  const [busy, setBusy] = useState(false)
+  const rowsRef = useRef(rows)
+  const abort = useRef<AbortController | null>(null)
+  useEffect(() => { rowsRef.current = rows }, [rows])
+
+  useEffect(() => { getJson<UploadLimits>('/upload-limits').then(setLimits).catch(() => setLimits(null)) }, [])
+  // Leaving the page stops the files that have not started.
+  useEffect(() => () => abort.current?.abort(), [])
+  // Closing or reloading the tab mid-batch asks first.
+  useEffect(() => {
+    if (!busy) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy])
+
+  const add = (files: File[]) => {
+    if (!files.length) return
+    const { rows: next, duplicates } = addFiles(rowsRef.current, files, limits)
+    rowsRef.current = next
+    setRows(next)
+    if (duplicates) toast(`${duplicates} file${duplicates === 1 ? ' was' : 's were'} already in the list`)
+  }
+  const set = (next: UploadRow[]) => { rowsRef.current = next; setRows(next) }
+
+  const run = useCallback(async () => {
+    if (!activeOrganisation) return
+    const organisationId = String(activeOrganisation.organisation_id)
+    const controller = new AbortController()
+    abort.current = controller
+    setBusy(true)
+    for (let key = nextWaiting(rowsRef.current); key; key = nextWaiting(rowsRef.current)) {
+      const row = rowsRef.current.find(r => r.key === key)!
+      set(updateRow(rowsRef.current, key, { status: 'analysing' }))
+      try {
+        const body = new FormData()
+        body.append('file', row.file)
+        body.append('organisation_id', organisationId)
+        const res = await fetch(`${API}/transcripts`, { method: 'POST', body, headers: { 'X-Organisation-Id': organisationId }, signal: controller.signal })
+        if (!res.ok) throw new Error(await readError(res))
+        set(updateRow(rowsRef.current, key, { status: 'done', record: await res.json() as Transcript }))
+      } catch (reason) {
+        if (controller.signal.aborted) return
+        set(updateRow(rowsRef.current, key, { status: 'failed', error: reason instanceof Error ? reason.message : 'The upload failed' }))
+      }
+    }
+    setBusy(false)
+    toast(summaryLine(rowsRef.current) || 'Nothing to analyse')
+  }, [activeOrganisation])
+
+  if (!activeOrganisation) {
+    return (
+      <div className="mx-auto grid max-w-[1040px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+        <PageHeader title="Upload transcripts"/>
+        <EmptyState
+          title="You're not in an organisation yet"
+          description="Transcripts belong to an organisation. Create one, or ask an admin to invite you."
+          action={<Link to="/organisations/new" className={buttonVariants({ variant: 'secondary' })}>Create an organisation</Link>}
+        />
+      </div>
+    )
+  }
+
+  const waiting = rows.some(r => r.status === 'waiting')
+  const failed = rows.some(r => r.status === 'failed')
+  const finished = rows.some(r => r.status === 'done')
+  const summary = summaryLine(rows)
+  const hint = limits
+    ? `${limits.allowed_extensions.map(e => e.slice(1).toUpperCase()).join(' or ')} · up to ${formatBytes(limits.max_file_bytes)} each · up to ${limits.max_bulk_files} files per batch`
+    : 'TXT or JSON conversations'
+
+  return (
+    <div className="mx-auto grid max-w-[1040px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+      <PageHeader
+        title="Upload transcripts"
+        description={<>Transcripts go into <strong className="font-bold text-ink">{activeOrganisation.organisation_name}</strong>. To use another organisation, switch it in the sidebar first.</>}
+      />
+      <DropZone onFiles={add} hint={hint}/>
+
+      {rows.length > 0 && (
+        <section aria-labelledby="files-heading" className="overflow-hidden rounded-[10px] border border-hairline bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline px-4 py-3">
+            <div className="min-w-0">
+              <h2 id="files-heading" className="text-[17px] font-bold text-ink">Files</h2>
+              {/* Announces progress and the result politely (WCAG 4.1.3). */}
+              <p role="status" className="text-[13px] text-muted-ink">{summary}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {!busy && failed && <Button type="button" variant="secondary" onClick={() => set(retryFailed(rowsRef.current))}><RotateCw aria-hidden="true"/>Retry failed</Button>}
+              {!busy && finished && <Button type="button" variant="ghost" onClick={() => set(clearFinished(rowsRef.current))}>Clear finished</Button>}
+              {!busy && <Button type="button" variant="ghost" onClick={() => set([])}>Clear list</Button>}
+              {(busy || waiting) && <Button type="button" disabled={busy} onClick={run}>{busy ? 'Analysing…' : startLabel(rows)}</Button>}
+            </div>
+          </div>
+          <FileList rows={rows} busy={busy} onRemove={key => set(removeRow(rowsRef.current, key))}/>
+          {busy && <p className="border-t border-hairline px-4 py-2.5 text-[13px] text-muted-ink">Files are analysed one at a time. Stay on this page until they are done: leaving stops the files that have not started.</p>}
+          {!busy && finished && (
+            <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-hairline px-4 py-3">
+              <Link to="/transcripts" className="font-bold text-ink underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink">View in Transcripts</Link>
+              {needsVerdict(rows) && <Link to="/" className="font-bold text-ink underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink">Go to Needs attention</Link>}
+            </p>
+          )}
+        </section>
+      )}
+    </div>
+  )
 }
-
-function UploadPage() { const navigate = useNavigate(); const { activeOrganisation } = useAuth(); const [files, setFiles] = useState<File[]>([]); const [result, setResult] = useState<{ total: number; uploaded: Transcript[]; errors: { filename: string; message: string }[] } | null>(null); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [limits, setLimits] = useState<UploadLimits | null>(null); useEffect(() => { getJson<UploadLimits>('/upload-limits').then(setLimits).catch(() => setLimits(null)) }, []); const issues = files.map(file => fileIssue(file, limits)); const invalidCount = issues.filter(Boolean).length; const tooMany = limits != null && files.length > limits.max_bulk_files; const blocked = invalidCount > 0 || tooMany || !activeOrganisation; function removeFile(index: number) { setFiles(current => current.filter((_, i) => i !== index)); setResult(null); setMessage('') } function selectFiles(selected: FileList | null) { setFiles(selected ? Array.from(selected) : []); setResult(null); setMessage('') } async function submit(e: React.FormEvent) { e.preventDefault(); if (!files.length || blocked) return; setBusy(true); setMessage(''); setResult(null); try { const body = new FormData(); files.forEach(file => body.append('files', file)); const res = await fetch(`${API}/transcripts/bulk`, { method: 'POST', body }); if (!res.ok) throw new Error(await readError(res)); setResult(await res.json()) } catch (err) { setMessage(err instanceof Error ? err.message : 'Upload failed') } finally { setBusy(false) } } return <section className="page upload-page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back</button><div className="upload-wrap"><span className="eyebrow">NEW ANALYSIS</span><h2>Upload transcripts</h2><p>Select one or several .txt or .json conversations. ShadowLens analyses every file and reports any file that needs attention.</p><form onSubmit={submit}>{activeOrganisation ? <div className="upload-org"><Building2 size={14}/><span>Uploading into</span><strong>{activeOrganisation.organisation_name}</strong></div> : <div className="form-error">You are not a member of any organisation yet, so you cannot upload. <NavLink to="/organisations/new">Create an organisation</NavLink> or ask an admin to add you.</div>}<label className="dropzone"><Upload size={30}/><strong>{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} selected` : 'Choose transcript files'}</strong><span>{files.length ? files.map(file => file.name).join(' · ') : limits ? `TXT or JSON · up to ${formatBytes(limits.max_file_bytes)} each · max ${limits.max_bulk_files} files` : 'TXT or JSON · select multiple files at once'}</span><input type="file" multiple accept=".txt,.json,text/plain,application/json" onChange={e => selectFiles(e.target.files)}/></label>{files.length > 0 && <div className="selected-files"><div className="selected-files-heading"><strong>Selected files</strong><button type="button" onClick={() => setFiles([])}>Clear</button></div>{files.map((file, index) => <div className={`selected-file ${issues[index] ? 'invalid' : ''}`} key={`${file.name}-${file.lastModified}-${index}`}><FileText size={15}/><span>{file.name}</span>{issues[index] && <em className="file-issue">{issues[index]}</em>}<small>{(file.size / 1024).toFixed(1)} KB</small><button type="button" className="file-remove" aria-label={`Remove ${file.name}`} onClick={() => removeFile(index)}><X size={13}/></button></div>)}</div>}{(invalidCount > 0 || tooMany) && <div className="form-error">{tooMany ? `Too many files: ${files.length} selected, the maximum is ${limits?.max_bulk_files} per upload.` : `${invalidCount} file${invalidCount === 1 ? '' : 's'} can't be uploaded. Remove ${invalidCount === 1 ? 'it' : 'them'} to continue.`}</div>}{message && <div className="form-error">{message}</div>}<button className="primary-button" disabled={!files.length || busy || blocked}>{busy ? `Analyzing ${files.length} file${files.length === 1 ? '' : 's'}…` : `Analyze ${files.length || ''} transcript${files.length === 1 ? '' : 's'}`} <ChevronRight size={16}/></button></form>{result && <div className="upload-result"><strong>{result.uploaded.length} of {result.total} files analyzed</strong>{result.errors.length > 0 && <div className="upload-errors">{result.errors.map(error => <div key={error.filename}><strong>{error.filename}</strong><span>{error.message}</span></div>)}</div>}<div className="result-actions"><button className="text-link" type="button" onClick={() => navigate('/transcripts')}>View transcripts <ChevronRight size={15}/></button>{result.uploaded.length === 1 && <button className="text-link" type="button" onClick={() => navigate(`/transcripts/${result.uploaded[0].id}`)}>Open transcript <ChevronRight size={15}/></button>}</div></div>}</div></section> }
 
 export default UploadPage
