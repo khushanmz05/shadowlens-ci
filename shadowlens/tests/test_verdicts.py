@@ -239,5 +239,5 @@ def test_findings_pdf_counts_verified_incidents(api):
     admin = api.client("admin")
     admin.put(f"/api/transcripts/{api.t1}/verdict", json={"verdict": "confirmed"})
     pdf = admin.get("/api/reports/findings.pdf").content  # report_pdf writes uncompressed text (Tj)
-    assert b"Verified incidents: 1" in pdf and b"Verified incidents: Not available" not in pdf
+    assert b"Confirmed incidents: 1" in pdf and b"Verified incidents" not in pdf
     assert b"Verdict: Confirmed incident by Admin" in pdf and b"Verdict: Not reviewed" in pdf

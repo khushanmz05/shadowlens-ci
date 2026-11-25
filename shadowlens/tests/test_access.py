@@ -139,11 +139,10 @@ def test_findings_report_is_scoped(world, monkeypatch):
     from app import report_pdf
     monkeypatch.setattr(
         report_pdf, "build_findings_pdf",
-        lambda transcripts, incidents: seen.update(t=transcripts, i=incidents) or b"%PDF",
+        lambda transcripts: seen.update(t=transcripts) or b"%PDF",
     )
     client_for("admin@acme.test").get("/api/reports/findings.pdf")
     assert [t["filename"] for t in seen["t"]] == ["acme.txt"]
-    assert [i["filename"] for i in seen["i"]] == ["acme.txt"]
 
 
 # --- admin vs. manager -----------------------------------------------------

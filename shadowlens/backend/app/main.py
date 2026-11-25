@@ -373,8 +373,7 @@ def usage_quality_trends(
 @app.get("/api/reports/findings.pdf")
 def findings_report_pdf(user: dict = Depends(access.current_user)):
     transcripts = access.scope(db.list_transcripts(), user)
-    incidents = access.scope(db.list_incidents(), user)
-    pdf = report_pdf.build_findings_pdf(transcripts, incidents)
+    pdf = report_pdf.build_findings_pdf(transcripts)
     return Response(
         content=pdf,
         media_type="application/pdf",
@@ -472,12 +471,7 @@ def set_user_retention(
 def transcript_report_pdf(transcript_id: int, user: dict = Depends(access.current_user)):
     # The PDF contains findings only (no conversation text), so managers may export it.
     transcript = access.require_visible(db.get_transcript(transcript_id), user)
-
-    incidents = [
-        incident for incident in db.list_incidents()
-        if incident.get("id") == transcript_id
-    ]
-    pdf = report_pdf.build_findings_pdf([transcript], incidents)
+    pdf = report_pdf.build_findings_pdf([transcript])
     return Response(
         content=pdf,
         media_type="application/pdf",
