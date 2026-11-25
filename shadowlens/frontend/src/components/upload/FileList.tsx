@@ -2,6 +2,7 @@ import { AlertTriangle, Ban, CheckCircle2, Clock, Loader2, X } from 'lucide-reac
 import { Link } from 'react-router-dom'
 import HazardLabel from '@/components/HazardLabel'
 import LevelBadge from '@/components/LevelBadge'
+import { formatConfidence } from '@/components/transcripts/cells'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/format'
 import { STATUS_LABELS, type UploadRow, type UploadStatus } from '@/lib/upload'
@@ -40,6 +41,7 @@ export function FileList({ rows, busy, onRemove }: { rows: UploadRow[]; busy: bo
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {row.record.level ? <LevelBadge level={row.record.level}/> : <span className="text-muted-ink">Level not available</span>}
                   <HazardLabel hazard={row.record.hazard}/>
+                  {row.record.confidence != null && <span className="text-muted-ink tabular-nums">{formatConfidence(row.record.confidence)} confidence</span>}
                   <Link to={`/transcripts/${row.record.id}`} className="font-bold text-ink underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink">Open</Link>
                 </span>
               )}

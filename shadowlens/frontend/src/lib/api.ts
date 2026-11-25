@@ -31,8 +31,8 @@ export async function sendJson<T>(path: string, init?: RequestInit): Promise<T> 
   return response.status === 204 ? (undefined as T) : response.json()
 }
 
+/** An upload's error: the backend's message, or a plain one when a proxy refused a large body. */
 export async function readError(res: Response) {
-  const payload = await res.json().catch(() => null)
-  if (payload?.detail) return String(payload.detail)
-  return res.status === 413 ? 'Upload is too large for the server. Select fewer or smaller files.' : `Upload failed (${res.status})`
+  if (res.status === 413) return 'Upload is too large for the server. Select fewer or smaller files.'
+  return errorMessage(res)
 }

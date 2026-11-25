@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addFiles, clearFinished, fileIssue, nextWaiting, removeRow, retryFailed, startLabel, summaryLine, updateRow, needsVerdict,
+  addFiles, clearFinished, fileIssue, failureReason, verdictCount, STATUS_LABELS, nextWaiting, removeRow, retryFailed, startLabel, summaryLine, updateRow, needsVerdict,
   type UploadLimits, type UploadRow,
 } from '../src/lib/upload.ts'
 
@@ -46,7 +46,7 @@ test('the queue runs in order; failures keep the reason; retry re-queues only fa
   rows = updateRow(rows, a, { status: 'done', record: { id: 9, filename: 'a.txt', level: 'flagged', hazard: 'privacy_leak' } })
   rows = updateRow(rows, b, { status: 'failed', error: 'Classification failed: timeout' })
   assert.equal(nextWaiting(rows), null)
-  assert.equal(summaryLine(rows), '1 analysed · 1 failed')
+  assert.equal(summaryLine(rows), '1 flagged · 1 failed')
   rows = retryFailed(rows)
   assert.deepEqual(statuses(rows), ['done', 'waiting'])
   assert.equal(rows[1].error, undefined)
@@ -82,4 +82,22 @@ test('formatBytes: singular byte, KB, MB', async () => {
   assert.equal(formatBytes(0), '0 bytes')
   assert.equal(formatBytes(2048), '2 KB')
   assert.equal(formatBytes(2 * 1024 * 1024), '2 MB')
+})
+
+test('the finished summary speaks in levels; Done reads Analysed', () => {
+  let { rows } = addFiles([], [file('a.txt'), file('b.txt'), file('c.txt'), file('d.txt'), file('e.pdf')], limits)
+  const done = (i: number, level: string | null, hazard: string | null) => { rows = updateRow(rows, rows[i].key, { status: 'done', record: { id: i, filename: 'x', level, hazard } as never }) }
+  done(0, 'flagged', 'privacy_leak'); done(1, 'needs_review', 'fraud'); done(2, 'cleared', null)
+  rows = updateRow(rows, rows[3].key, { status: 'failed', error: 'x' })
+  assert.equal(summaryLine(rows), "1 flagged · 1 needs review · 1 cleared · 1 failed · 1 can't be uploaded")
+  assert.equal(verdictCount(rows), 2)
+  done(3, null, null)
+  assert.equal(summaryLine(rows), "1 flagged · 1 needs review · 1 cleared · 1 analysed · 1 can't be uploaded")
+  assert.equal(STATUS_LABELS.done, 'Analysed')
+})
+
+test('failureReason: plain words for a network failure, the server text otherwise', () => {
+  assert.equal(failureReason(new TypeError('Failed to fetch')), "Couldn't reach ShadowLens. Check your connection, then retry.")
+  assert.equal(failureReason(new Error('Classification failed: timeout')), 'Classification failed: timeout')
+  assert.equal(failureReason('weird'), 'The upload failed')
 })

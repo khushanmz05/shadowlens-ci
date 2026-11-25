@@ -20,7 +20,7 @@ export type UploadRow = {
 }
 
 export const STATUS_LABELS: Record<UploadStatus, string> = {
-  invalid: "Can't upload", waiting: 'Waiting', analysing: 'Analysing', done: 'Done', failed: 'Failed',
+  invalid: "Can't upload", waiting: 'Waiting', analysing: 'Analysing', done: 'Analysed', failed: 'Failed',
 }
 
 /** The browser's copy of backend/app/validation.py; the backend stays authoritative. */
@@ -61,17 +61,31 @@ export const updateRow = (rows: UploadRow[], key: string, patch: Partial<UploadR
 export const nextWaiting = (rows: UploadRow[]) => rows.find(row => row.status === 'waiting')?.key ?? null
 export const retryFailed = (rows: UploadRow[]) => rows.map(row => row.status === 'failed' ? { ...row, status: 'waiting' as const, error: undefined } : row)
 export const clearFinished = (rows: UploadRow[]) => rows.filter(row => row.status !== 'done')
-export const needsVerdict = (rows: UploadRow[]) => rows.some(row => row.status === 'done' && (row.record?.level === 'flagged' || row.record?.level === 'needs_review'))
+const awaitsVerdict = (row: UploadRow) => row.status === 'done' && (row.record?.level === 'flagged' || row.record?.level === 'needs_review')
+export const verdictCount = (rows: UploadRow[]) => rows.filter(awaitsVerdict).length
+export const needsVerdict = (rows: UploadRow[]) => rows.some(awaitsVerdict)
+
+/** What a failed row says: the server's own reason, or plain words when the server was not reached. */
+export function failureReason(reason: unknown): string {
+  if (reason instanceof TypeError) return "Couldn't reach ShadowLens. Check your connection, then retry."
+  return reason instanceof Error && reason.message ? reason.message : 'The upload failed'
+}
 
 const count = (rows: UploadRow[], status: UploadStatus) => rows.filter(row => row.status === status).length
 
-/** "Analysing 2 of 5" while running; "4 analysed · 1 failed" when finished. */
+/** "Analysing 2 of 5" while running; "1 flagged · 2 cleared · 1 failed" when finished. */
 export function summaryLine(rows: UploadRow[]): string {
   const sendable = rows.filter(row => row.status !== 'invalid').length
   const running = count(rows, 'waiting') + count(rows, 'analysing')
   if (running && count(rows, 'analysing')) return `Analysing ${sendable - running + 1} of ${sendable}`
+  const done = rows.filter(row => row.status === 'done')
+  const level = (name: string) => done.filter(row => row.record?.level === name).length
+  const other = done.length - level('flagged') - level('needs_review') - level('cleared')
   const parts = [
-    count(rows, 'done') && `${count(rows, 'done')} analysed`,
+    level('flagged') && `${level('flagged')} flagged`,
+    level('needs_review') && `${level('needs_review')} needs review`,
+    level('cleared') && `${level('cleared')} cleared`,
+    other && `${other} analysed`,
     count(rows, 'failed') && `${count(rows, 'failed')} failed`,
     count(rows, 'waiting') && `${count(rows, 'waiting')} waiting`,
     count(rows, 'invalid') && `${count(rows, 'invalid')} can't be uploaded`,
