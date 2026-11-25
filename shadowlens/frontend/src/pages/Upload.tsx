@@ -113,7 +113,7 @@ function UploadPage() {
               <p role="status" className="text-[13px] text-muted-ink">{summary}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {!busy && failed && <Button type="button" variant="secondary" onClick={() => set(retryFailed(rowsRef.current))}><RotateCw aria-hidden="true"/>Retry failed</Button>}
+              {!busy && failed && <Button type="button" variant="secondary" onClick={() => { set(retryFailed(rowsRef.current)); void run() }}><RotateCw aria-hidden="true"/>Retry failed</Button>}
               {!busy && finished && <Button type="button" variant="ghost" onClick={() => set(clearFinished(rowsRef.current))}>Clear finished</Button>}
               {!busy && <Button type="button" variant="ghost" onClick={() => set([])}>Clear list</Button>}
               {(busy || waiting) && <Button type="button" disabled={busy} onClick={run}>{busy ? 'Analysing…' : startLabel(rows)}</Button>}
