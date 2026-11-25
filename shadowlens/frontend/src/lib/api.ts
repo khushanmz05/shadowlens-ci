@@ -34,5 +34,6 @@ export async function sendJson<T>(path: string, init?: RequestInit): Promise<T> 
 /** An upload's error: the backend's message, or a plain one when a proxy refused a large body. */
 export async function readError(res: Response) {
   if (res.status === 413) return 'Upload is too large for the server. Select fewer or smaller files.'
+  if (res.status === 504) return 'The server took too long to answer. The file may already be saved: check Transcripts before retrying.'
   return errorMessage(res)
 }

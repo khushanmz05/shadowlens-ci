@@ -24,11 +24,12 @@ function Status({ status }: { status: UploadStatus }) {
   )
 }
 
-export function FileList({ rows, busy, onRemove }: { rows: UploadRow[]; busy: boolean; onRemove: (key: string) => void }) {
+export function FileList({ rows, onRemove }: { rows: UploadRow[]; onRemove: (key: string) => void }) {
   return (
     <ul aria-label="Chosen files" className="divide-y divide-hairline">
       {rows.map(row => {
-        const removable = row.status === 'invalid' || (!busy && (row.status === 'waiting' || row.status === 'failed'))
+        // Anything not sent yet can go, even mid-batch: the run re-reads the list before each file.
+        const removable = row.status !== 'analysing' && row.status !== 'done'
         return (
           <li key={row.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3 md:grid-cols-[8.5rem_minmax(0,1fr)_minmax(0,1.2fr)_2.25rem]">
             <span className="order-2 md:order-none"><Status status={row.status}/></span>

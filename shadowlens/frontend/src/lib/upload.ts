@@ -17,6 +17,8 @@ export type UploadRow = {
   /** The server's reason for a failed analysis. */
   error?: string
   record?: Transcript
+  /** Part of the batch being sent: only these rows are analysed by a run. */
+  inBatch?: boolean
 }
 
 export const STATUS_LABELS: Record<UploadStatus, string> = {
@@ -36,34 +38,50 @@ export function fileIssue(file: File, limits: UploadLimits | null): string {
 
 export const fileKey = (file: File) => `${file.name}|${file.size}|${file.lastModified}`
 
-const pending = (row: UploadRow) => row.status === 'waiting' || row.status === 'analysing' || row.status === 'failed'
+// Rows that hold a place in the batch limit: sent, being sent, or failed and retryable.
+const holdsSlot = (row: UploadRow) => row.status === 'analysing' || row.status === 'failed' || (row.status === 'waiting' && !!row.inBatch)
+
+/**
+ * Check every row not yet sent against the limits, in list order: run when
+ * files are added, when the limits arrive and when a slot frees up, so a file
+ * over the batch limit becomes sendable once there is room.
+ */
+export function recheck(rows: UploadRow[], limits: UploadLimits | null): UploadRow[] {
+  let queued = rows.filter(holdsSlot).length
+  return rows.map(row => {
+    if (row.status !== 'invalid' && !(row.status === 'waiting' && !row.inBatch)) return row
+    let issue = fileIssue(row.file, limits)
+    if (!issue && limits && queued >= limits.max_bulk_files) issue = `Over the limit of ${limits.max_bulk_files} files per batch`
+    if (issue) return row.issue === issue ? row : { ...row, status: 'invalid' as const, issue }
+    queued++
+    return row.status === 'waiting' ? row : { ...row, status: 'waiting' as const, issue: undefined }
+  })
+}
 
 /** Append files, skipping ones already listed; files with a problem, or over the batch limit, can't be sent. */
 export function addFiles(rows: UploadRow[], files: File[], limits: UploadLimits | null): { rows: UploadRow[]; duplicates: number } {
   const seen = new Set(rows.map(row => row.key))
   const next = [...rows]
   let duplicates = 0
-  let queued = rows.filter(pending).length
   for (const file of files) {
     const key = fileKey(file)
     if (seen.has(key)) { duplicates++; continue }
     seen.add(key)
-    let issue = fileIssue(file, limits)
-    if (!issue && limits && queued >= limits.max_bulk_files) issue = `Over the limit of ${limits.max_bulk_files} files per batch`
-    if (!issue) queued++
-    next.push(issue ? { key, file, status: 'invalid', issue } : { key, file, status: 'waiting' })
+    next.push({ key, file, status: 'waiting' })
   }
-  return { rows: next, duplicates }
+  return { rows: recheck(next, limits), duplicates }
 }
 
+/** A run sends the rows waiting now; files added meanwhile wait for the next start. */
+export const startBatch = (rows: UploadRow[]) => rows.map(row => ({ ...row, inBatch: row.status === 'waiting' }))
 export const removeRow = (rows: UploadRow[], key: string) => rows.filter(row => row.key !== key)
 export const updateRow = (rows: UploadRow[], key: string, patch: Partial<UploadRow>) => rows.map(row => row.key === key ? { ...row, ...patch } : row)
-export const nextWaiting = (rows: UploadRow[]) => rows.find(row => row.status === 'waiting')?.key ?? null
-export const retryFailed = (rows: UploadRow[]) => rows.map(row => row.status === 'failed' ? { ...row, status: 'waiting' as const, error: undefined } : row)
+export const nextWaiting = (rows: UploadRow[]) => rows.find(row => row.status === 'waiting' && row.inBatch)?.key ?? null
+/** Only the failed files form the next batch. */
+export const retryFailed = (rows: UploadRow[]) => rows.map(row => row.status === 'failed' ? { ...row, status: 'waiting' as const, error: undefined, inBatch: true } : { ...row, inBatch: false })
 export const clearFinished = (rows: UploadRow[]) => rows.filter(row => row.status !== 'done')
 const awaitsVerdict = (row: UploadRow) => row.status === 'done' && (row.record?.level === 'flagged' || row.record?.level === 'needs_review')
 export const verdictCount = (rows: UploadRow[]) => rows.filter(awaitsVerdict).length
-export const needsVerdict = (rows: UploadRow[]) => rows.some(awaitsVerdict)
 
 /** What a failed row says: the server's own reason, or plain words when the server was not reached. */
 export function failureReason(reason: unknown): string {
@@ -75,9 +93,9 @@ const count = (rows: UploadRow[], status: UploadStatus) => rows.filter(row => ro
 
 /** "Analysing 2 of 5" while running; "1 flagged · 2 cleared · 1 failed" when finished. */
 export function summaryLine(rows: UploadRow[]): string {
-  const sendable = rows.filter(row => row.status !== 'invalid').length
-  const running = count(rows, 'waiting') + count(rows, 'analysing')
-  if (running && count(rows, 'analysing')) return `Analysing ${sendable - running + 1} of ${sendable}`
+  const batch = rows.filter(row => row.inBatch)
+  const left = batch.filter(row => row.status === 'waiting' || row.status === 'analysing').length
+  if (count(rows, 'analysing')) return `Analysing ${batch.length - left + 1} of ${batch.length}`
   const done = rows.filter(row => row.status === 'done')
   const level = (name: string) => done.filter(row => row.record?.level === name).length
   const other = done.length - level('flagged') - level('needs_review') - level('cleared')

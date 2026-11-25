@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addFiles, clearFinished, fileIssue, failureReason, verdictCount, STATUS_LABELS, nextWaiting, removeRow, retryFailed, startLabel, summaryLine, updateRow, needsVerdict,
+  addFiles, clearFinished, fileIssue, failureReason, verdictCount, STATUS_LABELS, nextWaiting, removeRow, retryFailed, startLabel, summaryLine, updateRow, startBatch, recheck,
   type UploadLimits, type UploadRow,
 } from '../src/lib/upload.ts'
 
@@ -40,6 +40,8 @@ test('addFiles: files over the batch limit cannot be uploaded', () => {
 test('the queue runs in order; failures keep the reason; retry re-queues only failures', () => {
   let { rows } = addFiles([], [file('a.txt'), file('b.txt')], limits)
   const [a, b] = rows.map(r => r.key)
+  assert.equal(nextWaiting(rows), null, 'nothing runs before a batch starts')
+  rows = startBatch(rows)
   assert.equal(nextWaiting(rows), a)
   rows = updateRow(rows, a, { status: 'analysing' })
   assert.equal(summaryLine(rows), 'Analysing 1 of 2')
@@ -68,9 +70,9 @@ test('startLabel names the files that will be analysed', () => {
 test('removeRow, clearFinished and needsVerdict', () => {
   let { rows } = addFiles([], [file('a.txt'), file('b.txt'), file('c.txt')], limits)
   rows = updateRow(rows, rows[0].key, { status: 'done', record: { id: 1, filename: 'a.txt', level: 'cleared', hazard: null } })
-  assert.equal(needsVerdict(rows), false)
+  assert.equal(verdictCount(rows), 0)
   rows = updateRow(rows, rows[1].key, { status: 'done', record: { id: 2, filename: 'b.txt', level: 'needs_review', hazard: 'fraud' } })
-  assert.equal(needsVerdict(rows), true)
+  assert.equal(verdictCount(rows), 1)
   rows = removeRow(rows, rows[2].key)
   assert.equal(rows.length, 2)
   assert.deepEqual(clearFinished(rows), [])
@@ -100,4 +102,32 @@ test('failureReason: plain words for a network failure, the server text otherwis
   assert.equal(failureReason(new TypeError('Failed to fetch')), "Couldn't reach ShadowLens. Check your connection, then retry.")
   assert.equal(failureReason(new Error('Classification failed: timeout')), 'Classification failed: timeout')
   assert.equal(failureReason('weird'), 'The upload failed')
+})
+
+test('a batch holds only the files waiting when it started; Retry failed holds only the failures', () => {
+  let { rows } = addFiles([], [file('a.txt'), file('b.txt')], limits)
+  rows = startBatch(rows)
+  rows = updateRow(rows, rows[0].key, { status: 'analysing' })
+  ;({ rows } = addFiles(rows, [file('late.txt')], limits))
+  assert.equal(summaryLine(rows), 'Analysing 1 of 2', 'a file added mid-batch waits for the next start')
+  rows = updateRow(rows, rows[0].key, { status: 'failed', error: 'x' })
+  rows = updateRow(rows, rows[1].key, { status: 'done', record: { id: 1, filename: 'b', level: 'cleared', hazard: null } as never })
+  assert.equal(nextWaiting(rows), null)
+  rows = retryFailed(rows)
+  assert.equal(nextWaiting(rows), rows[0].key)
+  rows = updateRow(rows, rows[0].key, { status: 'analysing' })
+  assert.equal(summaryLine(rows), 'Analysing 1 of 1')
+  rows = updateRow(rows, rows[0].key, { status: 'done', record: { id: 2, filename: 'a', level: 'cleared', hazard: null } as never })
+  assert.equal(nextWaiting(rows), null, 'late.txt is not sent by Retry failed')
+  assert.equal(rows[2].status, 'waiting')
+})
+
+test('recheck: limits that arrive late apply, and a freed batch slot makes a file sendable', () => {
+  let { rows } = addFiles([], [file('a.pdf'), file('1.txt'), file('2.txt'), file('3.txt'), file('4.txt')], null)
+  assert.deepEqual(statuses(rows), ['waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
+  rows = recheck(rows, limits)
+  assert.deepEqual(statuses(rows), ['invalid', 'waiting', 'waiting', 'waiting', 'invalid'])
+  rows = recheck(removeRow(rows, rows[1].key), limits)
+  assert.deepEqual(statuses(rows), ['invalid', 'waiting', 'waiting', 'waiting'])
+  assert.equal(rows[3].issue, undefined)
 })

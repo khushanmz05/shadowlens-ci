@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 // "Choose files" button is the keyboard and touch path. Once files are listed
 // the zone shrinks to one line so the list leads.
 
-export function DropZone({ onFiles, hint, compact }: { onFiles: (files: File[]) => void; hint: string; compact?: boolean }) {
+export function DropZone({ onFiles, hint, accept, compact }: { onFiles: (files: File[]) => void; hint: string; accept?: string[]; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const add = useRef(onFiles)
   const [over, setOver] = useState(false)
@@ -18,7 +18,12 @@ export function DropZone({ onFiles, hint, compact }: { onFiles: (files: File[]) 
     let depth = 0
     const files = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false
     const enter = (event: DragEvent) => { if (!files(event)) return; depth++; setOver(true) }
-    const leave = (event: DragEvent) => { if (!files(event)) return; depth = Math.max(0, depth - 1); if (!depth) setOver(false) }
+    const leave = (event: DragEvent) => {
+      if (!files(event)) return
+      // No related target: the pointer left the window (some browsers miscount enter/leave).
+      depth = event.relatedTarget ? Math.max(0, depth - 1) : 0
+      if (!depth) setOver(false)
+    }
     const over = (event: DragEvent) => { if (!files(event)) return; event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy' }
     const drop = (event: DragEvent) => {
       if (!files(event)) return
@@ -58,7 +63,7 @@ export function DropZone({ onFiles, hint, compact }: { onFiles: (files: File[]) 
         ref={input}
         type="file"
         multiple
-        accept=".txt,.json,text/plain,application/json"
+        accept={accept?.join(',') ?? '.txt,.json'}
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"

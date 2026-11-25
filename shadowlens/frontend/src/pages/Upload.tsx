@@ -12,7 +12,7 @@ import { API, getJson, readError } from '@/lib/api'
 import { formatBytes } from '@/lib/format'
 import type { Transcript } from '@/lib/types'
 import {
-  addFiles, clearFinished, failureReason, nextWaiting, removeRow, retryFailed, startLabel, summaryLine, updateRow, verdictCount,
+  addFiles, clearFinished, failureReason, nextWaiting, recheck, removeRow, retryFailed, startBatch, startLabel, summaryLine, updateRow, verdictCount,
   type UploadLimits, type UploadRow,
 } from '@/lib/upload'
 import { setUploadBusy } from '@/lib/uploadLock'
@@ -32,25 +32,37 @@ function UploadPage() {
   const [stopping, setStopping] = useState(false)
   const rowsRef = useRef(rows)
   const stopRef = useRef(false)
+  const busyRef = useRef(false)
+  const startedAt = useRef(0)
+  const limitsRef = useRef(limits)
   const abort = useRef<AbortController | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => { getJson<UploadLimits>('/upload-limits').then(setLimits).catch(() => setLimits(null)) }, [])
+  // Files added before the limits arrived are checked once they do.
+  useEffect(() => { limitsRef.current = limits; set(recheck(rowsRef.current, limits)) }, [limits])
   // Leaving the page stops the files that have not started.
   useEffect(() => () => { abort.current?.abort(); setUploadBusy(false) }, [])
   useEffect(() => {
     setUploadBusy(busy)
     if (!busy) return
     // Closing or reloading the tab mid-batch asks first.
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault() }
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [busy])
 
   const set = (next: UploadRow[]) => { rowsRef.current = next; setRows(next) }
-  // Keep keyboard focus nearby when the control that had it goes away: the
-  // list heading, or "Choose files" once the list is empty.
-  const focusList = () => requestAnimationFrame(() => (heading.current ?? document.querySelector<HTMLElement>('[data-dropzone] button'))?.focus())
+  // When the control that had keyboard focus goes away, move focus nearby: the
+  // list heading, or "Choose files" once the list is empty. Focus that is
+  // still on something (a row's Open link, say) is left alone.
+  const focusList = () => requestAnimationFrame(() => {
+    const current = document.activeElement
+    if (current && current !== document.body && document.contains(current)) return
+    ;(heading.current ?? document.querySelector<HTMLElement>('[data-dropzone] button'))?.focus()
+  })
+  // A slot in the batch may have freed up: re-check files over the limit.
+  const settle = (next: UploadRow[]) => { set(recheck(next, limitsRef.current)); focusList() }
 
   const add = useCallback((files: File[]) => {
     if (!files.length) return
@@ -59,12 +71,16 @@ function UploadPage() {
     if (duplicates) toast(`${duplicates} file${duplicates === 1 ? ' was' : 's were'} already in the list`)
   }, [limits])
 
-  const run = useCallback(async () => {
-    if (!activeOrganisation) return
+  /** Send the batch that `prepare` marks (the waiting files, or only the failed ones), one file at a time. */
+  async function run(prepare: (rows: UploadRow[]) => UploadRow[]) {
+    if (!activeOrganisation || busyRef.current) return
+    busyRef.current = true
     const organisationId = String(activeOrganisation.organisation_id)
     const controller = new AbortController()
     abort.current = controller
     stopRef.current = false
+    startedAt.current = Date.now()
+    set(prepare(rowsRef.current))
     setBusy(true)
     for (let key = nextWaiting(rowsRef.current); key && !stopRef.current; key = nextWaiting(rowsRef.current)) {
       const row = rowsRef.current.find(r => r.key === key)!
@@ -81,10 +97,11 @@ function UploadPage() {
         set(updateRow(rowsRef.current, key, { status: 'failed', error: failureReason(reason) }))
       }
     }
+    busyRef.current = false
     setBusy(false)
     setStopping(false)
-    focusList()
-  }, [activeOrganisation])
+    settle(rowsRef.current)
+  }
 
   if (!activeOrganisation) {
     return (
@@ -115,7 +132,7 @@ function UploadPage() {
         title="Upload transcripts"
         description={<>Transcripts go into <strong className="font-bold text-ink">{organisation}</strong>. To use another organisation, switch it in the sidebar first.</>}
       />
-      <DropZone onFiles={add} hint={hint} compact={rows.length > 0}/>
+      <DropZone onFiles={add} hint={hint} accept={limits?.allowed_extensions} compact={rows.length > 0}/>
 
       {rows.length > 0 && (
         <section aria-labelledby="files-heading" className="overflow-hidden rounded-[10px] border border-hairline bg-surface">
@@ -126,18 +143,26 @@ function UploadPage() {
               <p role="status" className="text-[15px] text-ink">{summaryLine(rows)}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {!busy && failed && <Button type="button" variant="secondary" onClick={() => { set(retryFailed(rowsRef.current)); void run() }}><RotateCw aria-hidden="true"/>Retry failed</Button>}
+              {!busy && failed && <Button type="button" variant="secondary" onClick={() => { void run(retryFailed) }}><RotateCw aria-hidden="true"/>Retry failed</Button>}
               {!busy && (finished
-                ? <Button type="button" variant="ghost" onClick={() => { set(clearFinished(rowsRef.current)); focusList() }}>Clear finished</Button>
-                : <Button type="button" variant="ghost" onClick={() => { set([]); focusList() }}>Clear list</Button>)}
+                ? <Button type="button" variant="ghost" onClick={() => settle(clearFinished(rowsRef.current))}>Clear finished</Button>
+                : <Button type="button" variant="ghost" onClick={() => settle([])}>Clear list</Button>)}
               {/* One button that turns into Stop, so keyboard focus stays on it while the batch runs. */}
               {(busy || waiting) && (
                 <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <Button
                     type="button"
                     variant={busy ? 'secondary' : 'default'}
-                    disabled={stopping}
-                    onClick={busy ? () => { stopRef.current = true; setStopping(true) } : run}
+                    // aria-disabled keeps focus on the button while it says "Stopping…".
+                    aria-disabled={stopping || undefined}
+                    className="aria-disabled:cursor-default aria-disabled:opacity-60"
+                    onClick={() => {
+                      if (!busy) { void run(startBatch); return }
+                      // The second click of a double-click on "Analyse" must not stop the batch.
+                      if (stopping || Date.now() - startedAt.current < 600) return
+                      stopRef.current = true
+                      setStopping(true)
+                    }}
                   >
                     {busy ? (stopping ? 'Stopping…' : 'Stop after this file') : startLabel(rows)}
                   </Button>
@@ -152,7 +177,7 @@ function UploadPage() {
               {activeOrganisation.role === 'manager' && ' As a manager you see the findings, not the conversation text.'}
             </p>
           )}
-          <FileList rows={rows} busy={busy} onRemove={key => { set(removeRow(rowsRef.current, key)); focusList() }}/>
+          <FileList rows={rows} onRemove={key => settle(removeRow(rowsRef.current, key))}/>
           {busy && <p className="border-t border-hairline px-4 py-2.5 text-[13px] text-muted-ink">Files are analysed one at a time. Stay on this page until they are done: leaving stops the files that have not started.</p>}
           {!busy && finished && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline px-4 py-3">

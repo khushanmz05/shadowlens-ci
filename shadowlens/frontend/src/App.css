@@ -18,8 +18,6 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 
 @media(max-width:600px){.table-footer{flex-direction:column;align-items:flex-start}}
 
-/* --- Upload validation (issue #4) --- */
-
 /* --- Retention (issue #17) --- */
 .danger-button{display:inline-flex;align-items:center;gap:7px;border:1px solid #f3c7c9;background:#fff;color:#be5358;border-radius:8px;padding:10px 15px;font-size:12px;font-weight:700}
 .danger-button:hover:not(:disabled){background:#fff0f0}
@@ -38,8 +36,6 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 .auth-notice{background:#eef2ff;color:#3651a8;border-radius:7px;padding:10px;font-size:11px;margin-bottom:14px}
 .auth-card .form-error{display:flex;align-items:center;gap:6px}
 .auth-submit{width:100%;justify-content:center;margin-top:6px}
-
-/* --- Access control (issue #18) --- */
 
 /* Organisation switcher and management (issue #55) */
 .org-page .panel h3{display:flex;align-items:center;gap:7px}
@@ -69,7 +65,6 @@ tbody tr:focus-within,tbody tr:hover{background:#f8faff}
 .danger-zone p{color:var(--legacy-muted);font-size:12px;line-height:1.6;margin:0 0 14px}
 .org-empty-action{margin-top:12px}
 .org-create .primary-button{margin-top:6px}
-.upload-wrap .form-error a{color:inherit;font-weight:700}
 @media(max-width:600px){.org-rename{flex-direction:column}}
 
 /* Invitations (issue #57) */
