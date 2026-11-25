@@ -77,7 +77,11 @@ export function confirmerName(record: Transcript): string {
   return record.verdict?.decided_by_name || 'a former member'
 }
 
-/** "3 confirmed incidents · last 30 days". */
-export function countLine(count: number, period: IncidentPeriod): string {
-  return `${count} confirmed incident${count === 1 ? '' : 's'} · ${PERIOD_LABELS[period].toLowerCase()}`
+/** Hazard words for running text; the same labels as HAZARDS in components/HazardLabel.tsx. */
+const HAZARD_WORDS: Record<string, string> = { privacy_leak: 'privacy leak', fraud: 'fraud', illegal_content: 'illegal content', policy_violation: 'policy violation', other: 'other illegal request' }
+
+/** "3 confirmed incidents · last 30 days"; with a hazard, "2 confirmed fraud incidents · all time". */
+export function countLine(count: number, period: IncidentPeriod, hazard = ''): string {
+  const kind = HAZARD_WORDS[hazard] ? `${HAZARD_WORDS[hazard]} ` : ''
+  return `${count} confirmed ${kind}incident${count === 1 ? '' : 's'} · ${PERIOD_LABELS[period].toLowerCase()}`
 }

@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 
 export function IncidentTable({ rows, linkState }: { rows: Transcript[]; linkState: { backTo: string; backLabel: string } }) {
   return (
-    <Table className="min-w-[640px]">
+    <Table label="Confirmed incidents table" className="min-w-[640px]">
       <TableHeader>
         <TableRow className="border-hairline hover:bg-transparent">
           <TableHead className={HEAD_CLASS}>Level</TableHead>
@@ -21,7 +21,7 @@ export function IncidentTable({ rows, linkState }: { rows: Transcript[]; linkSta
           <TableHead className={HEAD_CLASS}>Transcript</TableHead>
           <TableHead className={cn(HEAD_CLASS, 'text-right')}>Confidence</TableHead>
           <TableHead className={HEAD_CLASS}>Confirmed by</TableHead>
-          <TableHead className={cn(HEAD_CLASS, 'text-right')}>Confirmed</TableHead>
+          <TableHead className={cn(HEAD_CLASS, 'text-right')}>Confirmed on</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>

@@ -25,7 +25,7 @@ type Props = { rows: Transcript[]; sort: SortKey; dir: SortDir; onSort: (key: So
 
 export function TranscriptListTable({ rows, sort, dir, onSort, now, linkState }: Props) {
   return (
-    <Table className="min-w-[640px]">
+    <Table label="Transcripts table" className="min-w-[640px]">
       <TableHeader>
         <TableRow className="border-hairline hover:bg-transparent">
           {COLUMNS.map(column => {

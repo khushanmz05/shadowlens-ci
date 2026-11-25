@@ -84,3 +84,8 @@ test('countLine: singular, plural, period wording', () => {
   assert.equal(countLine(3, 'all'), '3 confirmed incidents · all time')
   assert.equal(countLine(0, 30), '0 confirmed incidents · last 30 days')
 })
+
+test('countLine names the hazard filter', () => {
+  assert.equal(countLine(2, 'all', 'fraud'), '2 confirmed fraud incidents · all time')
+  assert.equal(countLine(1, 7, 'privacy_leak'), '1 confirmed privacy leak incident · last 7 days')
+})

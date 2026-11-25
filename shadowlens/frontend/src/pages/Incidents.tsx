@@ -46,7 +46,7 @@ function Incidents() {
 
   const sorted = useMemo(() => records && sortIncidents(filterIncidents(records, params, today)), [records, params, today])
   const view = sorted && paginate(sorted, params.page)
-  const line = sorted ? countLine(sorted.length, params.period) : undefined
+  const line = sorted ? countLine(sorted.length, params.period, params.hazard) : undefined
   const filtered = params.period !== 'all' || params.hazard !== ''
 
   return (
@@ -73,6 +73,7 @@ function Incidents() {
           />
         ) : (
           <section aria-label="Confirmed incidents" data-incidents className="overflow-hidden rounded-[10px] border border-hairline bg-surface">
+            <p className="border-b border-hairline px-2.5 py-2 text-[13px] text-muted-ink xl:px-4">Level, hazard and confidence are the classifier's prediction; an admin confirmed each incident.</p>
             <IncidentTable rows={view.rows} linkState={{ backTo: pathname + search, backLabel: 'Incidents' }}/>
             <Pager page={view.page} pageCount={view.pageCount} start={view.start} end={view.end} total={sorted!.length} onPage={page => change({ page })}/>
           </section>

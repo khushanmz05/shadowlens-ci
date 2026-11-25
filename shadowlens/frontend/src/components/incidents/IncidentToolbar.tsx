@@ -16,7 +16,9 @@ const HAZARD_OPTIONS: Option[] = [{ value: ALL, label: 'All hazards' }, ...HAZAR
 function Filter({ label, options, value, onChange }: { label: string; options: Option[]; value: string; onChange: (value: string) => void }) {
   return (
     <Select items={options} value={value} onValueChange={next => onChange(next == null ? ALL : String(next))}>
-      <SelectTrigger aria-label={label} className="h-9 min-w-40 flex-1 bg-surface text-[15px] sm:flex-none"><SelectValue/></SelectTrigger>
+      <SelectTrigger aria-label={label} className="h-9 min-w-48 flex-1 bg-surface text-[15px] sm:flex-none">
+        <span className="flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className="text-muted-ink">{label}</span><SelectValue/></span>
+      </SelectTrigger>
       <SelectContent>
         {options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
       </SelectContent>
