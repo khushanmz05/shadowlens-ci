@@ -230,27 +230,6 @@ def list_transcripts(
     records = [_decorate(record, user) for record in records]
     return _review_filters(records, needs_attention, verdict)
 
-@app.get("/api/incidents")
-def list_incidents(
-    from_: str | None = Query(None, alias="from"),
-    to: str | None = Query(None),
-    severity: SEVERITY_VALUES | None = Query(None),
-    team: str | None = Query(None),
-    category: CATEGORY_VALUES | None = Query(None),
-    user: dict = Depends(access.current_user),
-):
-    """List the user's organisations' incidents with the same filters.
-
-    Note: incidents already sit at severity `flagged` or `needs_review` (the
-    feed only contains privacy probabilities >= 0.15 or an illegal-request
-    category), so `severity=cleared` matches nothing by construction.
-    """
-    records = _filtered(
-        access.scope(db.list_incidents(), user), from_, to, severity, team, category
-    )
-    return [_decorate(record, user) for record in records]
-
-
 @app.get("/api/organisations")
 def list_organisations(user: dict = Depends(access.current_user)):
     """The organisations in scope (the active one, or all of the user's), for

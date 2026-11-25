@@ -238,35 +238,6 @@ def test_transcripts_endpoint_filters(tmp_path, monkeypatch):
     assert [record["filename"] for record in resp.json()] == ["old.txt", "clear.txt", "review.txt"]
 
 
-def test_incidents_endpoint_filters(tmp_path, monkeypatch):
-    monkeypatch.setattr(db_module, "DB_PATH", str(tmp_path / "test.db"))
-    db_module.init_db()
-    support = _seed_organisation("Support")
-    ops = _seed_organisation("Ops")
-
-    _seed_transcript(filename="flagged.txt", flag=1, prob=0.9,
-                     category="fraud", category_prob=0.8, organisation_id=support)
-    _seed_transcript(filename="review.txt", prob=0.3, organisation_id=ops)
-    _seed_transcript(filename="clear.txt", prob=0.05, organisation_id=ops)
-
-    client = TestClient(app)
-
-    resp = client.get("/api/incidents")
-    assert resp.status_code == 200
-    assert len(resp.json()) == 2
-
-    resp = client.get("/api/incidents?severity=needs_review")
-    assert [record["filename"] for record in resp.json()] == ["review.txt"]
-
-    # The feed only holds flagged / needs_review rows by construction.
-    resp = client.get("/api/incidents?severity=cleared")
-    assert resp.status_code == 200
-    assert resp.json() == []
-
-    resp = client.get(f"/api/incidents?team={support}")
-    assert [record["filename"] for record in resp.json()] == ["flagged.txt"]
-
-
 def test_filter_validation_errors_return_422(tmp_path, monkeypatch):
     monkeypatch.setattr(db_module, "DB_PATH", str(tmp_path / "test.db"))
     db_module.init_db()
@@ -278,7 +249,6 @@ def test_filter_validation_errors_return_422(tmp_path, monkeypatch):
     assert client.get("/api/transcripts?team=notanumber").status_code == 422
     assert client.get("/api/transcripts?from=2026-06-01&to=2026-05-01").status_code == 422
 
-    assert client.get("/api/incidents?severity=banana").status_code == 422
 
 
 def test_organisations_endpoint(tmp_path, monkeypatch):

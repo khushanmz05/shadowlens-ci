@@ -84,8 +84,6 @@ def test_lists_carry_verdict_and_uploader(world):
     assert rows[world["t2"]]["verdict"] is None
     assert rows[world["t1"]]["uploaded_by_name"] == "Admin"
     assert rows[world["t1"]]["uploaded_by_user_id"] == world["admin"]
-    incident = {r["id"]: r for r in db.list_incidents()}[world["t1"]]
-    assert incident["verdict"]["verdict"] == "confirmed" and incident["uploaded_by_name"] == "Admin"
 
 
 def test_deleting_transcript_or_organisation_deletes_verdicts(world):
@@ -178,7 +176,7 @@ def test_manager_cannot_give_verdict_and_never_sees_notes(api):
     assert body["verdict"]["verdict"] == "confirmed" and "IBAN" not in str(body)
     assert body["permissions"]["review"] is False
     listed = manager.get("/api/transcripts").json()
-    assert "IBAN" not in str(listed) and "IBAN" not in str(manager.get("/api/incidents").json())
+    assert "IBAN" not in str(listed) and "IBAN" not in str(manager.get("/api/transcripts?verdict=confirmed").json())
 
 
 def test_other_organisation_gets_not_found(api):

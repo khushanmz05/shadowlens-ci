@@ -422,63 +422,6 @@ def backfill_usage_metrics(calculator, parser) -> None:
         conn.close()
 
 
-def list_incidents() -> list:
-    """Return transcripts with a privacy or illegal-request incident."""
-    conn = get_conn()
-    try:
-        rows = conn.execute(
-            """
-            SELECT t.id, t.filename, t.uploaded_at, t.privacy_leak_flag,
-                   t.privacy_leak_prob, t.illegal_request_category,
-                   t.illegal_request_prob, t.usage_quality_label,
-                   t.classifier_used, t.usage_metrics,
-                   t.organisation_id, o.name,
-                   t.uploaded_by_user_id, COALESCE(up.display_name, up.email)
-            FROM transcripts AS t
-            LEFT JOIN organisations AS o ON o.id = t.organisation_id
-            LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
-            WHERE t.privacy_leak_flag = 1
-               OR (
-                   t.illegal_request_category IS NOT NULL
-                   AND t.illegal_request_category != 'none'
-               )
-               OR (
-                   t.privacy_leak_prob IS NOT NULL
-                   AND t.privacy_leak_prob >= 0.15
-               )
-            ORDER BY t.id DESC
-            """
-        ).fetchall()
-
-        columns = [
-            "id",
-            "filename",
-            "uploaded_at",
-            "privacy_leak_flag",
-            "privacy_leak_prob",
-            "illegal_request_category",
-            "illegal_request_prob",
-            "usage_quality_label",
-            "classifier_used",
-            "usage_metrics",
-            "organisation_id",
-            "organisation_name",
-            "uploaded_by_user_id",
-            "uploaded_by_name",
-        ]
-        records = [dict(zip(columns, row)) for row in rows]
-        _attach_verdicts(conn, records)
-        for record in records:
-            record["usage_metrics"] = (
-                json.loads(record["usage_metrics"])
-                if record["usage_metrics"] is not None
-                else None
-            )
-        return records
-    finally:
-        conn.close()
-
-
 def list_usage_trend_records() -> list:
     """Return stored quality labels with their upload time, team and uploader.
 

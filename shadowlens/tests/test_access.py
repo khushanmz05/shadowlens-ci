@@ -94,7 +94,7 @@ def test_lists_only_show_own_organisation(world):
 
     assert _names(acme.get("/api/transcripts")) == ["acme.txt"]
     assert _names(globex.get("/api/transcripts")) == ["globex.txt"]
-    assert _names(acme.get("/api/incidents")) == ["acme.txt"]
+    assert _names(acme.get("/api/transcripts?verdict=none")) == ["acme.txt"]
     assert [o["name"] for o in acme.get("/api/organisations").json()] == ["Acme"]
 
 
