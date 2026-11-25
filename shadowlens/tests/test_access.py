@@ -94,7 +94,6 @@ def test_lists_only_show_own_organisation(world):
 
     assert _names(acme.get("/api/transcripts")) == ["acme.txt"]
     assert _names(globex.get("/api/transcripts")) == ["globex.txt"]
-    assert _names(acme.get("/api/transcripts?verdict=none")) == ["acme.txt"]
     assert [o["name"] for o in acme.get("/api/organisations").json()] == ["Acme"]
 
 
@@ -132,6 +131,21 @@ def test_other_organisations_transcript_is_not_found(world, method, path):
     assert response.status_code == 404
     # Indistinguishable from a transcript that does not exist at all.
     assert response.json() == acme.request(method, path.format(id=99999)).json()
+
+
+def test_confirmed_incidents_are_scoped(world):
+    """Incidents read /api/transcripts?verdict=confirmed: another organisation's never show."""
+    db_module.set_verdict(world["t"]["globex"], "confirmed", None, world["users"]["globex_admin"])
+    assert _names(client_for("admin@acme.test").get("/api/transcripts?verdict=confirmed")) == []
+    assert _names(client_for("admin@globex.test").get("/api/transcripts?verdict=confirmed")) == ["globex.txt"]
+
+
+def test_pdfs_never_contain_conversation_text_or_verdict_notes(world):
+    db_module.set_verdict(world["t"]["acme"], "confirmed", "IBAN DE89 noted", world["users"]["acme_admin"])
+    admin = client_for("admin@acme.test")
+    for path in ("/api/reports/findings.pdf", f"/api/transcripts/{world['t']['acme']}/report.pdf"):
+        pdf = admin.get(path).content  # report_pdf writes uncompressed text (Tj)
+        assert pdf.startswith(b"%PDF") and b"4111" not in pdf and b"IBAN" not in pdf
 
 
 def test_findings_report_is_scoped(world, monkeypatch):

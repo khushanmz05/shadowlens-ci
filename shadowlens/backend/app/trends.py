@@ -162,6 +162,7 @@ def _aggregate(records: list[dict], bucket: str) -> dict:
         "missing_quality": 0,
         "undated_transcripts": 0,
         "score_total": 0,
+        "distribution": _empty_distribution(),
     }
 
     for record in records:
@@ -174,6 +175,7 @@ def _aggregate(records: list[dict], bucket: str) -> dict:
         else:
             summary["classified_transcripts"] += 1
             summary["score_total"] += QUALITY_SCORES[label]
+            summary["distribution"][label] += 1
 
         if moment is None:
             # Counted in the summary but never invented into a period.
@@ -196,6 +198,8 @@ def _aggregate(records: list[dict], bucket: str) -> dict:
     classified = summary["classified_transcripts"]
     return {
         "periods": finished,
+        # Every counted transcript, dated or not, so a group's level columns add up.
+        "distribution": summary["distribution"],
         "summary": {
             "total_transcripts": summary["total_transcripts"],
             "classified_transcripts": classified,
@@ -279,21 +283,13 @@ def _build_breakdown(records: list[dict], bucket: str, group_by: str) -> dict:
             "missing_quality": aggregate["summary"]["missing_quality"],
             "average_score": aggregate["summary"]["average_score"],
             "data_status": aggregate["summary"]["data_status"],
-            "distribution": _combine_distributions(aggregate["periods"]),
+            "distribution": aggregate["distribution"],
             "periods": aggregate["periods"],
         })
 
     groups.sort(key=lambda group: (-group["total_transcripts"], group["label"].lower()))
     breakdown["groups"] = groups
     return breakdown
-
-
-def _combine_distributions(periods: list[dict]) -> dict:
-    combined = _empty_distribution()
-    for period in periods:
-        for level, count in period["distribution"].items():
-            combined[level] += count
-    return combined
 
 
 def compute_usage_quality_trends(

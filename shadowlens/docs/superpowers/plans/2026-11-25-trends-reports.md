@@ -72,3 +72,22 @@ Spec: `docs/superpowers/specs/2026-11-12-frontend-redesign-design.md` §5, §8 (
    - A Docker checklist with synthetic data covering bucket and breakdown URLs, chart keyboard and tooltip, table view, empty organisation, manager view, Reports counts against Incidents, both PDFs, and the 390 width.
    - All routes.
    - Screenshots from before and after, the critique, and a final review.
+
+## As built (amendments after the critique and final review)
+- **Counts (decision 3):** two tiles instead of four, "2.70 / 5 average quality score" and "30 of 34 transcripts have a quality label". The four tiles repeated one fact, and the critique asked the page to lead with its answer. Missing data has one name everywhere: "No quality label".
+- **Chart (decision 4):**
+  - The average score is printed above each bar for months and weeks.
+  - Each period is a focusable list item whose screen-reader text gives every count. The list is one Tab stop (roving tabindex), and the arrow keys, Home and End move between periods.
+  - Hovering never scrolls the page. The keyboard outline shows only for keyboard focus.
+  - A hint line explains the averages, sideways scrolling and the keys.
+  - Quality ramp: #7499b8 → #12324a, every step at least 3:1 on white. The hatched fill is #7a8894.
+- **Table view (decision 5):** "Numbers by period", inside a disclosure, open by default for months. Columns: Period, Transcripts, one per level, No quality label, Average score. Uploader rows count undated transcripts in their level columns, so each row adds up (backend `trends._aggregate`).
+- **By hazard (decision 11):** an **Awaiting a verdict** column was added, so Predicted = Confirmed + False alarms + Awaiting. Each non-zero count links to the filtered list (`verdict=none` for awaiting). The false alarms count tile links to Transcripts. "Awaiting a verdict" in the counts row does not link: Needs attention counts over its own period.
+- **PDF:** each hazard line also states how many transcripts await a verdict. New tests prove neither PDF contains conversation text or verdict notes.
+
+## Left for later
+- Reports and the PDF are all-time only. A Period select shared with Incidents, and the organisation name in the PDF title, need their own change.
+- Week and month buckets follow UTC (backend `bucket_key`), while other pages use local days. This predates the branch.
+- A daily view styled like the awareness strip, and whether Trends needs a daily bucket at all, are open design questions from the critique.
+- The tooltip can cover neighbouring bars, and the loading skeleton is table-shaped on a chart page.
+- Toolbar placement (a card vs the page header) differs between Needs attention and the other pages.

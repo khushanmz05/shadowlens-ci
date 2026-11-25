@@ -6,9 +6,9 @@ import { cn } from '@/lib/utils'
 // scale, so it uses one slate-blue hue from light (poor) to dark (excellent);
 // red, amber and green stay reserved for severity. Bars stack poor at the
 // baseline up to excellent, with "no classification" hatched on top.
-// Keyboard: the plot is one Tab stop; arrow keys, Home and End move between
-// periods, and the tooltip and a live region read the focused period. The
-// period table below carries the same numbers.
+// Keyboard and screen readers: each period is a list item with its full
+// description; the list is one Tab stop (roving tabindex) and arrow keys, Home
+// and End move between periods. The period table carries the same numbers.
 
 const SWATCH: Record<string, string> = {
   poor: 'bg-quality-poor',
@@ -75,14 +75,18 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
   const wrapper = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const [hovered, setHovered] = useState<number | null>(null)
+  // The bar that holds keyboard focus; `current` is the one that takes Tab (roving tabindex).
   const [focused, setFocused] = useState<number | null>(null)
+  const [current, setCurrent] = useState(periods.length - 1)
   const [tipLeft, setTipLeft] = useState(0)
+  const [overflowing, setOverflowing] = useState(false)
   const active = hovered ?? focused
   const top = axisTop(Math.max(0, ...periods.map(p => p.total_transcripts)))
   const ticks = [top, top / 2, 0].filter((tick, i, all) => Number.isInteger(tick) && all.indexOf(tick) === i)
   const slot = SLOT[bucket]
-
-  const [overflowing, setOverflowing] = useState(false)
+  const y = (tick: number) => HEAD + PLOT_HEIGHT - (tick / top) * PLOT_HEIGHT
+  const showAverages = bucket !== 'day'
+  const tabStop = Math.min(current, periods.length - 1)
 
   // Keep the newest period in view on load and after the bucket changes, and
   // say so when earlier periods are scrolled out of view.
@@ -98,33 +102,30 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
   }, [periods])
 
   // Place the tooltip over the active bar, measured against the wrapper so the
-  // scroller's overflow does not clip it.
+  // scroller's overflow does not clip it. Nothing scrolls here: keyboard focus
+  // scrolls the bar into view natively, and hovering must never move the page.
   useLayoutEffect(() => {
     if (active == null || !wrapper.current || !scroller.current) return
     const bar = scroller.current.querySelector<HTMLElement>(`[data-index="${active}"]`)
     if (!bar) return
-    bar.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const box = wrapper.current.getBoundingClientRect()
     const rect = bar.getBoundingClientRect()
     const half = 112 // half the tooltip width, so it stays inside the wrapper
     setTipLeft(Math.min(Math.max(rect.left - box.left + rect.width / 2, half), box.width - half))
   }, [active])
 
-  function onKeyDown(event: React.KeyboardEvent) {
+  function onKeyDown(event: React.KeyboardEvent, index: number) {
     const last = periods.length - 1
-    const current = focused ?? last
-    const next = event.key === 'ArrowLeft' ? Math.max(0, current - 1)
-      : event.key === 'ArrowRight' ? Math.min(last, current + 1)
+    const next = event.key === 'ArrowLeft' ? Math.max(0, index - 1)
+      : event.key === 'ArrowRight' ? Math.min(last, index + 1)
       : event.key === 'Home' ? 0
       : event.key === 'End' ? last
       : null
     if (next == null) return
     event.preventDefault()
-    setFocused(next)
+    setCurrent(next)
+    scroller.current?.querySelector<HTMLElement>(`[data-index="${next}"]`)?.focus()
   }
-
-  const y = (tick: number) => HEAD + PLOT_HEIGHT - (tick / top) * PLOT_HEIGHT
-  const showAverages = bucket !== 'day'
 
   return (
     <div ref={wrapper} className="relative">
@@ -134,44 +135,41 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
         <div aria-hidden="true" className="relative mr-2 w-7 shrink-0 text-right text-[12px] text-muted-ink tabular-nums" style={{ height: HEAD + PLOT_HEIGHT }}>
           {ticks.map(tick => <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: y(tick) }}>{tick}</span>)}
         </div>
-        <div
-          ref={scroller}
-          role="group"
-          tabIndex={0}
-          aria-label="Usage quality by period. Use the left and right arrow keys to read each period."
-          onKeyDown={onKeyDown}
-          onFocus={() => setFocused(current => current ?? periods.length - 1)}
-          onBlur={() => setFocused(null)}
-          className="min-w-0 flex-1 overflow-x-auto rounded-[6px] pb-1 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
+        <div ref={scroller} className="min-w-0 flex-1 overflow-x-auto pb-1">
           <div className="relative" style={{ minWidth: Math.max(periods.length * slot, 0) }}>
             {/* Recessive gridlines */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0" style={{ height: HEAD + PLOT_HEIGHT }}>
               {ticks.map(tick => <span key={tick} className={cn('absolute inset-x-0 border-t', tick === 0 ? 'border-muted-ink/50' : 'border-hairline')} style={{ top: y(tick) }}/>)}
             </div>
-            <ol aria-hidden="true" className="relative flex" style={{ height: HEAD + PLOT_HEIGHT }}>
+            {/* One list item per period: screen readers can browse them, and the
+                keyboard reaches them with one Tab stop and the arrow keys. */}
+            <ol aria-label="Usage quality by period" className="relative flex" style={{ height: HEAD + PLOT_HEIGHT }}>
               {periods.map((period, index) => {
                 const height = (period.total_transcripts / top) * PLOT_HEIGHT
-                const keyboard = focused === index && hovered == null
                 return (
                   <li
                     key={period.period}
                     data-index={index}
+                    tabIndex={index === tabStop ? 0 : -1}
+                    onKeyDown={event => onKeyDown(event, index)}
+                    onFocus={event => { setCurrent(index); if (event.currentTarget.matches(':focus-visible')) setFocused(index) }}
+                    onBlur={() => setFocused(null)}
                     onMouseEnter={() => setHovered(index)}
                     onMouseLeave={() => setHovered(null)}
                     className={cn(
-                      'flex h-full flex-1 flex-col items-center justify-end rounded-[4px]',
-                      hovered === index && 'bg-ground',
-                      keyboard && 'outline-2 -outline-offset-2 outline-focus outline-solid',
+                      'flex h-full flex-1 flex-col items-center justify-end rounded-[4px] outline-none',
+                      'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid',
+                      hovered === index && 'outline-1 -outline-offset-1 outline-muted-ink/40 outline-solid',
                     )}
                     style={{ minWidth: slot }}
                   >
+                    <span className="sr-only">{barLabel(period, levels)}</span>
                     {/* The average score leads each bar: the answer to "is quality improving?" */}
                     {showAverages && period.average_score != null && (
-                      <span className="mb-1 text-[12px] leading-none font-bold text-ink tabular-nums">{period.average_score.toFixed(2)}</span>
+                      <span aria-hidden="true" className="mb-1 text-[12px] leading-none font-bold text-ink tabular-nums">{period.average_score.toFixed(2)}</span>
                     )}
                     {period.total_transcripts > 0 && (
-                      <span className="flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px]" style={{ height, width: Math.max(6, Math.round(slot * 0.6)), maxWidth: '60%' }}>
+                      <span aria-hidden="true" className="flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px]" style={{ height, width: Math.max(6, Math.round(slot * 0.6)), maxWidth: '60%' }}>
                         {barSegments(period, levels).map(s => <span key={s.level} className={cn('min-h-[2px] w-full', SWATCH[s.level])} style={{ flexGrow: s.count, flexBasis: 0 }}/>)}
                       </span>
                     )}
@@ -197,10 +195,8 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
       <p className="mt-2 text-[13px] text-muted-ink">
         {showAverages && 'Above each bar: the average quality score out of 5. '}
         {overflowing && 'Scroll the chart sideways for earlier periods. '}
-        Focus the chart and use the arrow keys to read each period.
+        Tab to the chart and use the arrow keys to move between periods.
       </p>
-      {/* Reads the period the arrow keys moved to (WCAG 4.1.3). */}
-      <p role="status" className="sr-only">{focused != null && periods[focused] ? barLabel(periods[focused], levels) : ''}</p>
     </div>
   )
 }
