@@ -104,6 +104,12 @@ async def _process_transcript_upload(file: UploadFile, organisation_id: int, use
         organisation_id=organisation_id,
         uploaded_by_user_id=user_id,
     )
+    # The same level, hazard and confidence as the transcript list (issue #67),
+    # read back from the stored row so the rules cannot drift.
+    record.update(
+        filters.assess(db.get_transcript(record["id"]) or {})
+        or {"level": None, "hazard": None, "confidence": None}
+    )
     return record
 
 
