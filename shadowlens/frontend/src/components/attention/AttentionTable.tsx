@@ -14,9 +14,9 @@ import { cn } from '@/lib/utils'
 export function AttentionTable({ rows, now }: { rows: Transcript[]; now: Date }) {
   const location = useLocation()
   // The detail page's back link returns here, with the chosen period and day.
-  const linkState = { backTo: location.pathname + location.search }
+  const linkState = { backTo: location.pathname + location.search, backLabel: 'Needs attention' }
   return (
-    <Table className="min-w-[600px]">
+    <Table label="Awaiting a verdict table" className="min-w-[600px]">
       <TableHeader>
         <TableRow className="border-hairline hover:bg-transparent">
           <TableHead className={HEAD_CLASS}>Level</TableHead>
