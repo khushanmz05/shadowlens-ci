@@ -54,11 +54,12 @@ function TranscriptDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  // Back to where the reader came from: the filtered list, or Needs attention.
-  const state = location.state as { from?: unknown; backTo?: unknown } | null
-  const fromAttention = typeof state?.backTo === 'string' && state.backTo.startsWith('/')
-  const listTarget = fromAttention ? state!.backTo as string : `/transcripts${typeof state?.from === 'string' ? state.from : ''}`
-  const backLabel = fromAttention ? 'Needs attention' : 'All transcripts'
+  // Back to where the reader came from: the filtered list, or the page that
+  // passed `backTo` and `backLabel` (Needs attention, Incidents).
+  const state = location.state as { from?: unknown; backTo?: unknown; backLabel?: unknown } | null
+  const backTo = typeof state?.backTo === 'string' && state.backTo.startsWith('/') ? state.backTo : null
+  const listTarget = backTo ?? `/transcripts${typeof state?.from === 'string' ? state.from : ''}`
+  const backLabel = backTo ? (typeof state?.backLabel === 'string' && state.backLabel ? state.backLabel : 'Back') : 'All transcripts'
   const [item, setItem] = useState<TranscriptDetail | null>(null)
   const [error, setError] = useState('')
 
