@@ -1,6 +1,7 @@
 import { Check, ChevronsUpDown, Plus, Settings2 } from 'lucide-react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/auth'
+import { useUploadBusy } from '@/lib/uploadLock'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -13,6 +14,8 @@ export function OrganisationMenu({ onNavigate }: { onNavigate?: () => void }) {
   const { user, activeOrganisation, setActiveOrganisation } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  // Switching remounts the page, which would cut an upload batch short.
+  const uploading = useUploadBusy()
 
   if (!activeOrganisation) {
     return (
@@ -51,10 +54,11 @@ export function OrganisationMenu({ onNavigate }: { onNavigate?: () => void }) {
       <DropdownMenuContent align="start" className="w-60">
         <DropdownMenuGroup>
           <DropdownMenuLabel>Your organisations</DropdownMenuLabel>
+          {uploading && <p className="px-2 pb-1.5 text-[13px] text-muted-ink">Transcripts are uploading. Switch once they are done.</p>}
           {user.memberships.map(membership => {
             const current = membership.organisation_id === activeOrganisation.organisation_id
             return (
-              <DropdownMenuItem key={membership.organisation_id} onClick={() => choose(membership.organisation_id)} aria-current={current || undefined}>
+              <DropdownMenuItem key={membership.organisation_id} disabled={uploading && !current} onClick={() => choose(membership.organisation_id)} aria-current={current || undefined}>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{membership.organisation_name}</span>
                   <span className="block text-xs text-muted-ink">{ROLE[membership.role]}</span>

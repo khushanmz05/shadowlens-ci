@@ -1,23 +1,194 @@
-import { useEffect, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Building2, ChevronRight, FileText, Upload, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { RotateCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 import { useAuth } from '@/auth'
-import { getJson, API, readError } from '@/lib/api'
+import PageHeader from '@/components/layout/PageHeader'
+import { EmptyState } from '@/components/states'
+import DropZone from '@/components/upload/DropZone'
+import FileList from '@/components/upload/FileList'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { API, getJson, readError } from '@/lib/api'
 import { formatBytes } from '@/lib/format'
 import type { Transcript } from '@/lib/types'
+import {
+  addFiles, clearFinished, failureReason, nextWaiting, recheck, removeRow, retryFailed, startBatch, startLabel, summaryLine, updateRow, verdictCount,
+  type UploadLimits, type UploadRow,
+} from '@/lib/upload'
+import { setUploadBusy } from '@/lib/uploadLock'
 
-type UploadLimits = { max_file_bytes: number; max_bulk_files: number; allowed_extensions: string[] }
-// Client-side mirror of backend/app/validation.py; the backend stays authoritative.
-function fileIssue(file: File, limits: UploadLimits | null) {
-  if (!limits) return ''
-  const dot = file.name.lastIndexOf('.')
-  const extension = dot > 0 ? file.name.slice(dot).toLowerCase() : ''
-  if (!limits.allowed_extensions.includes(extension)) return `Unsupported type · use ${limits.allowed_extensions.join(' or ')}`
-  if (file.size > limits.max_file_bytes) return `Too large · limit ${formatBytes(limits.max_file_bytes)}`
-  if (file.size === 0) return 'Empty file'
-  return ''
+// Upload transcripts into the active organisation (issue #67, spec §8). Files
+// are sent one at a time to POST /api/transcripts, so each row shows its own
+// status. The organisation id is captured when a batch starts and sent with
+// every file; the sidebar switcher is locked while the batch runs.
+
+const LINK = 'font-bold text-ink underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink'
+
+function UploadPage() {
+  const { activeOrganisation } = useAuth()
+  const [limits, setLimits] = useState<UploadLimits | null>(null)
+  const [rows, setRows] = useState<UploadRow[]>([])
+  const [busy, setBusy] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const rowsRef = useRef(rows)
+  const stopRef = useRef(false)
+  const busyRef = useRef(false)
+  const startedAt = useRef(0)
+  const limitsRef = useRef(limits)
+  const abort = useRef<AbortController | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+
+  useEffect(() => { getJson<UploadLimits>('/upload-limits').then(setLimits).catch(() => setLimits(null)) }, [])
+  // Files added before the limits arrived are checked once they do.
+  useEffect(() => { limitsRef.current = limits; set(recheck(rowsRef.current, limits)) }, [limits])
+  // Leaving the page stops the files that have not started.
+  useEffect(() => () => { abort.current?.abort(); setUploadBusy(false) }, [])
+  useEffect(() => {
+    setUploadBusy(busy)
+    if (!busy) return
+    // Closing or reloading the tab mid-batch asks first.
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy])
+
+  const set = (next: UploadRow[]) => { rowsRef.current = next; setRows(next) }
+  // When the control that had keyboard focus goes away, move focus nearby: the
+  // list heading, or "Choose files" once the list is empty. Focus that is
+  // still on something (a row's Open link, say) is left alone.
+  const focusList = () => requestAnimationFrame(() => {
+    const current = document.activeElement
+    if (current && current !== document.body && document.contains(current)) return
+    ;(heading.current ?? document.querySelector<HTMLElement>('[data-dropzone] button'))?.focus()
+  })
+  // A slot in the batch may have freed up: re-check files over the limit.
+  const settle = (next: UploadRow[]) => { set(recheck(next, limitsRef.current)); focusList() }
+
+  const add = useCallback((files: File[]) => {
+    if (!files.length) return
+    const { rows: next, duplicates } = addFiles(rowsRef.current, files, limits)
+    set(next)
+    if (duplicates) toast(`${duplicates} file${duplicates === 1 ? ' was' : 's were'} already in the list`)
+  }, [limits])
+
+  /** Send the batch that `prepare` marks (the waiting files, or only the failed ones), one file at a time. */
+  async function run(prepare: (rows: UploadRow[]) => UploadRow[]) {
+    if (!activeOrganisation || busyRef.current) return
+    busyRef.current = true
+    const organisationId = String(activeOrganisation.organisation_id)
+    const controller = new AbortController()
+    abort.current = controller
+    stopRef.current = false
+    startedAt.current = Date.now()
+    set(prepare(rowsRef.current))
+    setBusy(true)
+    for (let key = nextWaiting(rowsRef.current); key && !stopRef.current; key = nextWaiting(rowsRef.current)) {
+      const row = rowsRef.current.find(r => r.key === key)!
+      set(updateRow(rowsRef.current, key, { status: 'analysing' }))
+      try {
+        const body = new FormData()
+        body.append('file', row.file)
+        body.append('organisation_id', organisationId)
+        const res = await fetch(`${API}/transcripts`, { method: 'POST', body, headers: { 'X-Organisation-Id': organisationId }, signal: controller.signal })
+        if (!res.ok) throw new Error(await readError(res))
+        set(updateRow(rowsRef.current, key, { status: 'done', record: await res.json() as Transcript }))
+      } catch (reason) {
+        if (controller.signal.aborted) return
+        set(updateRow(rowsRef.current, key, { status: 'failed', error: failureReason(reason) }))
+      }
+    }
+    busyRef.current = false
+    setBusy(false)
+    setStopping(false)
+    settle(rowsRef.current)
+  }
+
+  if (!activeOrganisation) {
+    return (
+      <div className="mx-auto grid max-w-[1040px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+        <PageHeader title="Upload transcripts"/>
+        <EmptyState
+          title="You're not in an organisation yet"
+          description="Transcripts belong to an organisation. Create one, or ask an admin to invite you."
+          action={<Link to="/organisations/new" className={buttonVariants({ variant: 'secondary' })}>Create an organisation</Link>}
+        />
+      </div>
+    )
+  }
+
+  const organisation = activeOrganisation.organisation_name
+  const waiting = rows.some(r => r.status === 'waiting')
+  const failed = rows.some(r => r.status === 'failed')
+  const finished = rows.some(r => r.status === 'done')
+  const toReview = verdictCount(rows)
+  // Each part of the hint stays on one line (non-breaking spaces inside parts).
+  const hint = (limits
+    ? [limits.allowed_extensions.map(e => e.slice(1).toUpperCase()).join(' or '), `up to ${formatBytes(limits.max_file_bytes)} each`, `up to ${limits.max_bulk_files} files per batch`]
+    : ['TXT or JSON conversations']).map(part => part.replaceAll(' ', '\u00a0')).join(' · ')
+
+  return (
+    <div className="mx-auto grid max-w-[1040px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+      <PageHeader
+        title="Upload transcripts"
+        description={<>Transcripts go into <strong className="font-bold text-ink">{organisation}</strong>. To use another organisation, switch it in the sidebar first.</>}
+      />
+      <DropZone onFiles={add} hint={hint} accept={limits?.allowed_extensions} compact={rows.length > 0}/>
+
+      {rows.length > 0 && (
+        <section aria-labelledby="files-heading" className="overflow-hidden rounded-[10px] border border-hairline bg-surface">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-hairline px-4 py-3">
+            <div className="min-w-0">
+              <h2 id="files-heading" ref={heading} tabIndex={-1} className="text-[17px] font-bold text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Files</h2>
+              {/* The one announcement of progress and of the result (WCAG 4.1.3). */}
+              <p role="status" className="text-[15px] text-ink">{summaryLine(rows)}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {!busy && failed && <Button type="button" variant="secondary" onClick={() => { void run(retryFailed) }}><RotateCw aria-hidden="true"/>Retry failed</Button>}
+              {!busy && (finished
+                ? <Button type="button" variant="ghost" onClick={() => settle(clearFinished(rowsRef.current))}>Clear finished</Button>
+                : <Button type="button" variant="ghost" onClick={() => settle([])}>Clear list</Button>)}
+              {/* One button that turns into Stop, so keyboard focus stays on it while the batch runs. */}
+              {(busy || waiting) && (
+                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <Button
+                    type="button"
+                    variant={busy ? 'secondary' : 'default'}
+                    // aria-disabled keeps focus on the button while it says "Stopping…".
+                    aria-disabled={stopping || undefined}
+                    className="aria-disabled:cursor-default aria-disabled:opacity-60"
+                    onClick={() => {
+                      if (!busy) { void run(startBatch); return }
+                      // The second click of a double-click on "Analyse" must not stop the batch.
+                      if (stopping || Date.now() - startedAt.current < 600) return
+                      stopRef.current = true
+                      setStopping(true)
+                    }}
+                  >
+                    {busy ? (stopping ? 'Stopping…' : 'Stop after this file') : startLabel(rows)}
+                  </Button>
+                  {!busy && <span className="text-[13px] text-muted-ink">into <strong className="font-bold text-ink">{organisation}</strong></span>}
+                </span>
+              )}
+            </div>
+          </div>
+          {(finished || busy) && (
+            <p className="border-b border-hairline px-4 py-2.5 text-[13px] text-muted-ink">
+              Level, hazard and confidence are the classifier's prediction; an admin gives the verdict.
+              {activeOrganisation.role === 'manager' && ' As a manager you see the findings, not the conversation text.'}
+            </p>
+          )}
+          <FileList rows={rows} onRemove={key => settle(removeRow(rowsRef.current, key))}/>
+          {busy && <p className="border-t border-hairline px-4 py-2.5 text-[13px] text-muted-ink">Files are analysed one at a time. Stay on this page until they are done: leaving stops the files that have not started.</p>}
+          {!busy && finished && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline px-4 py-3">
+              {toReview > 0 && <Link to="/" className={buttonVariants()}>Review {toReview} in Needs attention</Link>}
+              <Link to="/transcripts" className={toReview > 0 ? LINK : buttonVariants({ variant: 'secondary' })}>View in Transcripts</Link>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
 }
-
-function UploadPage() { const navigate = useNavigate(); const { activeOrganisation } = useAuth(); const [files, setFiles] = useState<File[]>([]); const [result, setResult] = useState<{ total: number; uploaded: Transcript[]; errors: { filename: string; message: string }[] } | null>(null); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false); const [limits, setLimits] = useState<UploadLimits | null>(null); useEffect(() => { getJson<UploadLimits>('/upload-limits').then(setLimits).catch(() => setLimits(null)) }, []); const issues = files.map(file => fileIssue(file, limits)); const invalidCount = issues.filter(Boolean).length; const tooMany = limits != null && files.length > limits.max_bulk_files; const blocked = invalidCount > 0 || tooMany || !activeOrganisation; function removeFile(index: number) { setFiles(current => current.filter((_, i) => i !== index)); setResult(null); setMessage('') } function selectFiles(selected: FileList | null) { setFiles(selected ? Array.from(selected) : []); setResult(null); setMessage('') } async function submit(e: React.FormEvent) { e.preventDefault(); if (!files.length || blocked) return; setBusy(true); setMessage(''); setResult(null); try { const body = new FormData(); files.forEach(file => body.append('files', file)); const res = await fetch(`${API}/transcripts/bulk`, { method: 'POST', body }); if (!res.ok) throw new Error(await readError(res)); setResult(await res.json()) } catch (err) { setMessage(err instanceof Error ? err.message : 'Upload failed') } finally { setBusy(false) } } return <section className="page upload-page"><button className="back-button" onClick={() => navigate(-1)}><ArrowLeft size={16}/> Back</button><div className="upload-wrap"><span className="eyebrow">NEW ANALYSIS</span><h2>Upload transcripts</h2><p>Select one or several .txt or .json conversations. ShadowLens analyses every file and reports any file that needs attention.</p><form onSubmit={submit}>{activeOrganisation ? <div className="upload-org"><Building2 size={14}/><span>Uploading into</span><strong>{activeOrganisation.organisation_name}</strong></div> : <div className="form-error">You are not a member of any organisation yet, so you cannot upload. <NavLink to="/organisations/new">Create an organisation</NavLink> or ask an admin to add you.</div>}<label className="dropzone"><Upload size={30}/><strong>{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} selected` : 'Choose transcript files'}</strong><span>{files.length ? files.map(file => file.name).join(' · ') : limits ? `TXT or JSON · up to ${formatBytes(limits.max_file_bytes)} each · max ${limits.max_bulk_files} files` : 'TXT or JSON · select multiple files at once'}</span><input type="file" multiple accept=".txt,.json,text/plain,application/json" onChange={e => selectFiles(e.target.files)}/></label>{files.length > 0 && <div className="selected-files"><div className="selected-files-heading"><strong>Selected files</strong><button type="button" onClick={() => setFiles([])}>Clear</button></div>{files.map((file, index) => <div className={`selected-file ${issues[index] ? 'invalid' : ''}`} key={`${file.name}-${file.lastModified}-${index}`}><FileText size={15}/><span>{file.name}</span>{issues[index] && <em className="file-issue">{issues[index]}</em>}<small>{(file.size / 1024).toFixed(1)} KB</small><button type="button" className="file-remove" aria-label={`Remove ${file.name}`} onClick={() => removeFile(index)}><X size={13}/></button></div>)}</div>}{(invalidCount > 0 || tooMany) && <div className="form-error">{tooMany ? `Too many files: ${files.length} selected, the maximum is ${limits?.max_bulk_files} per upload.` : `${invalidCount} file${invalidCount === 1 ? '' : 's'} can't be uploaded. Remove ${invalidCount === 1 ? 'it' : 'them'} to continue.`}</div>}{message && <div className="form-error">{message}</div>}<button className="primary-button" disabled={!files.length || busy || blocked}>{busy ? `Analyzing ${files.length} file${files.length === 1 ? '' : 's'}…` : `Analyze ${files.length || ''} transcript${files.length === 1 ? '' : 's'}`} <ChevronRight size={16}/></button></form>{result && <div className="upload-result"><strong>{result.uploaded.length} of {result.total} files analyzed</strong>{result.errors.length > 0 && <div className="upload-errors">{result.errors.map(error => <div key={error.filename}><strong>{error.filename}</strong><span>{error.message}</span></div>)}</div>}<div className="result-actions"><button className="text-link" type="button" onClick={() => navigate('/transcripts')}>View transcripts <ChevronRight size={15}/></button>{result.uploaded.length === 1 && <button className="text-link" type="button" onClick={() => navigate(`/transcripts/${result.uploaded[0].id}`)}>Open transcript <ChevronRight size={15}/></button>}</div></div>}</div></section> }
 
 export default UploadPage

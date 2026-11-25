@@ -449,3 +449,35 @@ def test_old_incidents_feed_is_gone(tmp_path, monkeypatch):
     """Removed in #67 PR 5: confirmed incidents come from /api/transcripts?verdict=confirmed."""
     _fresh_db(tmp_path, monkeypatch)
     assert TestClient(app).get("/api/incidents").status_code == 404
+
+
+def test_upload_response_carries_level_hazard_and_confidence(tmp_path, monkeypatch):
+    """The Upload page shows each file's predicted level and hazard (#67 PR 6)."""
+    _fresh_db(tmp_path, monkeypatch)
+    flagged = {
+        "privacy_leak": {"flag": True, "probability": 0.91},
+        "illegal_request": {"category": "none", "probability": 0.02},
+        "usage_quality": {"label": "adequate", "notes": ""},
+        "_classifier_used": "fake",
+    }
+    monkeypatch.setattr(classify_module, "classify_transcript", lambda text: flagged)
+    client = TestClient(app)
+    body = client.post("/api/transcripts", files={"file": ("a.txt", b"User: my card\nAI: ok", "text/plain")}).json()
+    assert (body["level"], body["hazard"], body["confidence"]) == ("flagged", "privacy_leak", 0.91)
+    assert body["usage_quality"]["label"] == "adequate"  # the existing shape is kept
+    bulk = client.post("/api/transcripts/bulk", files=[("files", ("b.txt", b"User: hi\nAI: hello", "text/plain"))]).json()
+    assert bulk["uploaded"][0]["level"] == "flagged"
+
+
+def test_upload_response_for_a_cleared_transcript_has_no_hazard(tmp_path, monkeypatch):
+    _fresh_db(tmp_path, monkeypatch)
+    cleared = {
+        "privacy_leak": {"flag": False, "probability": 0.03},
+        "illegal_request": {"category": "none", "probability": 0.01},
+        "usage_quality": {"label": "good", "notes": ""},
+        "_classifier_used": "fake",
+    }
+    monkeypatch.setattr(classify_module, "classify_transcript", lambda text: cleared)
+    body = TestClient(app).post("/api/transcripts", files={"file": ("c.txt", b"User: hi\nAI: hello", "text/plain")}).json()
+    assert (body["level"], body["hazard"]) == ("cleared", None)
+    assert "content" not in body and "verdict" not in body  # nothing beyond the assessment is added
