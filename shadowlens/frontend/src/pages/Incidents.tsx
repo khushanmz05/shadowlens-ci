@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { HAZARDS } from '@/components/HazardLabel'
 import IncidentTable from '@/components/incidents/IncidentTable'
-import IncidentToolbar from '@/components/incidents/IncidentToolbar'
+import IncidentToolbar, { focusPeriodFilter } from '@/components/incidents/IncidentToolbar'
 import PageHeader from '@/components/layout/PageHeader'
 import { EmptyState, ErrorState, TableSkeleton } from '@/components/states'
 import Pager from '@/components/transcripts/Pager'
@@ -42,7 +42,7 @@ function Incidents() {
     const onlyPage = Object.keys(patch).every(key => key === 'page')
     setSearchParams(incidentSearch(next), { replace: !onlyPage })
   }, [setSearchParams])
-  const clear = () => change({ period: 'all', hazard: '' })
+  const clear = () => { change({ period: 'all', hazard: '' }); focusPeriodFilter() }
 
   const sorted = useMemo(() => records && sortIncidents(filterIncidents(records, params, today)), [records, params, today])
   const view = sorted && paginate(sorted, params.page)
