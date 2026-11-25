@@ -1,6 +1,8 @@
 """Small dependency-free PDF writer for the findings report."""
 from datetime import datetime, timezone
 
+from . import filters
+
 
 def _pdf_text(value: object) -> str:
     text = str(value).replace("\u2013", "-").replace("\u2014", "-")
@@ -36,52 +38,67 @@ def _page(lines: list[tuple[str, int]]) -> bytes:
     return "\n".join(commands).encode("latin-1", "replace")
 
 
-def build_findings_pdf(transcripts: list[dict], incidents: list[dict]) -> bytes:
-    incident_ids = {item.get("id") for item in incidents}
-    category_counts: dict[str, int] = {}
-    for item in transcripts:
-        privacy = item.get("privacy_leak_flag")
-        category = item.get("illegal_request_category")
-        if privacy:
-            category_counts["Privacy leak prediction"] = category_counts.get("Privacy leak prediction", 0) + 1
-        if category and category != "none":
-            category_counts[str(category)] = category_counts.get(str(category), 0) + 1
+# Hazard labels and order, the same as the app (frontend/src/components/HazardLabel.tsx).
+HAZARD_LABELS = {
+    "privacy_leak": "Privacy leak",
+    "fraud": "Fraud",
+    "illegal_content": "Illegal content",
+    "policy_violation": "Policy violation",
+    "other": "Other illegal request",
+}
+LEVEL_LABELS = {"flagged": "Flagged", "needs_review": "Needs review", "cleared": "Cleared"}
 
-    verified = sum(1 for item in transcripts if (item.get("verdict") or {}).get("verdict") == "confirmed")
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def build_findings_pdf(transcripts: list[dict]) -> bytes:
+    """Findings report (issue #67): the real verdict counts the Reports page shows,
+    predicted vs confirmed per hazard, then every transcript. No conversation text."""
+    assessed = [(item, filters.assess(item) or {}) for item in transcripts]
+    verdict_of = lambda item: (item.get("verdict") or {}).get("verdict")  # noqa: E731
+    confirmed = sum(1 for item in transcripts if verdict_of(item) == "confirmed")
+    false_alarms = sum(1 for item in transcripts if verdict_of(item) == "false_alarm")
+    awaiting = sum(
+        1 for item, a in assessed
+        if a.get("level") in ("flagged", "needs_review") and not item.get("verdict")
+    )
+
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines: list[tuple[str, int]] = [
         ("ShadowLens Findings Report", 18),
         (f"Generated: {generated}", 10),
         ("", 10),
         (f"Analysed transcripts: {len(transcripts)}", 12),
-        (f"Findings feed matches: {len(incidents)}", 12),
-        (f"Verified incidents: {verified}", 12),
-        ("Classifier outputs are predictions; only verified incidents were confirmed by an admin.", 10),
+        (f"Confirmed incidents: {confirmed}", 12),
+        (f"False alarms: {false_alarms}", 12),
+        (f"Awaiting a verdict: {awaiting}", 12),
+        ("Predictions come from the classifier; only an admin's confirmation makes a transcript an incident.", 10),
         ("", 10),
-        ("Summary by classification category", 14),
+        ("By hazard", 14),
     ]
-    if category_counts:
-        lines.extend((f"- {category}: {count}", 10) for category, count in sorted(category_counts.items()))
-    else:
-        lines.append(("No classification findings available.", 10))
-    lines.extend([("", 10), ("Findings", 14)])
+    for hazard, label in HAZARD_LABELS.items():
+        matching = [item for item, a in assessed if a.get("hazard") == hazard]
+        hazard_confirmed = sum(1 for item in matching if verdict_of(item) == "confirmed")
+        hazard_false = sum(1 for item in matching if verdict_of(item) == "false_alarm")
+        hazard_awaiting = sum(1 for item in matching if not item.get("verdict"))
+        lines.append((
+            f"- {label}: {len(matching)} predicted, {hazard_confirmed} confirmed, "
+            f"{_plural(hazard_false, 'false alarm')}, {hazard_awaiting} awaiting a verdict",
+            10,
+        ))
+    lines.extend([("", 10), ("Transcripts", 14)])
 
     if not transcripts:
         lines.append(("No analysed transcripts are available.", 10))
     else:
-        for item in transcripts:
-            transcript_id = item.get("id", "Not available")
-            filename = item.get("filename", "Not available")
-            privacy = item.get("privacy_leak_flag")
-            privacy_prob = item.get("privacy_leak_prob")
-            category = item.get("illegal_request_category") or "None"
-            category_prob = item.get("illegal_request_prob")
-            feed_status = "Findings feed match" if transcript_id in incident_ids else "No findings feed match"
+        for item, a in assessed:
+            level = LEVEL_LABELS.get(a.get("level"), "Not available")
+            hazard = HAZARD_LABELS.get(a.get("hazard"), a.get("hazard") or "none")
             lines.extend([
-                (f"Transcript {transcript_id}: {filename}", 11),
-                (f"- Privacy prediction: {'Flagged' if privacy else 'Clear'}; confidence: {_confidence(privacy_prob)}", 10),
-                (f"- Illegal request prediction: {category}; confidence: {_confidence(category_prob)}", 10),
-                (f"- Status: Classifier prediction; {feed_status}", 10),
+                (f"Transcript {item.get('id', 'Not available')}: {item.get('filename', 'Not available')}", 11),
+                (f"- Level: {level}; hazard: {hazard}; confidence: {_confidence(a.get('confidence'))}", 10),
                 (f"- Verdict: {_verdict_text(item.get('verdict'))}", 10),
                 ("", 10),
             ])

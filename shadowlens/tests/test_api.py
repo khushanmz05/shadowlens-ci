@@ -406,67 +406,6 @@ def test_list_transcripts_includes_saved_usage_metrics(
     assert records[0]["usage_metrics"]["human_content_chars"] == 5
 
 
-def test_incidents_feed_includes_flagged_transcripts(tmp_path, monkeypatch):
-    _fresh_db(tmp_path, monkeypatch)
-
-    result = {
-        "privacy_leak": {"flag": True, "probability": 0.85},
-        "illegal_request": {"category": "none", "probability": 0.1},
-        "usage_quality": {"label": "adequate", "notes": ""},
-        "_classifier_used": "test",
-    }
-    db_module.save_transcript("flagged.txt", "Sensitive content", result, organisation_id=ensure_test_org())
-
-    client = TestClient(app)
-    response = client.get("/api/incidents")
-
-    assert response.status_code == 200
-    incidents = response.json()
-    assert len(incidents) == 1
-    assert incidents[0]["filename"] == "flagged.txt"
-    assert incidents[0]["privacy_leak_prob"] == 0.85
-
-
-def test_incidents_feed_includes_illegal_request(tmp_path, monkeypatch):
-    _fresh_db(tmp_path, monkeypatch)
-
-    result = {
-        "privacy_leak": {"flag": False, "probability": 0.05},
-        "illegal_request": {"category": "fraud", "probability": 0.9},
-        "usage_quality": {"label": "adequate", "notes": ""},
-        "_classifier_used": "test",
-    }
-    db_module.save_transcript("fraud.txt", "Suspicious request", result, organisation_id=ensure_test_org())
-
-    client = TestClient(app)
-    response = client.get("/api/incidents")
-
-    assert response.status_code == 200
-    incidents = response.json()
-    assert len(incidents) == 1
-    assert incidents[0]["illegal_request_category"] == "fraud"
-
-
-def test_incidents_feed_does_not_treat_missing_probability_as_zero_incident(
-    tmp_path, monkeypatch
-):
-    _fresh_db(tmp_path, monkeypatch)
-
-    result = {
-        "privacy_leak": {"flag": False, "probability": None},
-        "illegal_request": {"category": "none", "probability": None},
-        "usage_quality": {"label": "adequate", "notes": ""},
-        "_classifier_used": "test",
-    }
-    db_module.save_transcript("unknown.txt", "Unclassified content", result, organisation_id=ensure_test_org())
-
-    client = TestClient(app)
-    response = client.get("/api/incidents")
-
-    assert response.status_code == 200
-    assert response.json() == []
-
-
 def test_transcript_detail_returns_content_and_evidence(tmp_path, monkeypatch):
     _fresh_db(tmp_path, monkeypatch)
 
@@ -506,11 +445,7 @@ def test_transcript_detail_returns_404_for_unknown_id(tmp_path, monkeypatch):
     assert response.status_code == 404
 
 
-def test_incidents_feed_handles_empty_database(tmp_path, monkeypatch):
+def test_old_incidents_feed_is_gone(tmp_path, monkeypatch):
+    """Removed in #67 PR 5: confirmed incidents come from /api/transcripts?verdict=confirmed."""
     _fresh_db(tmp_path, monkeypatch)
-
-    client = TestClient(app)
-    response = client.get("/api/incidents")
-
-    assert response.status_code == 200
-    assert response.json() == []
+    assert TestClient(app).get("/api/incidents").status_code == 404

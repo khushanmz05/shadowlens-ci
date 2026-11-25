@@ -38,6 +38,17 @@
   --color-cleared-bg: #e6f3ec;
   --color-cleared-ink: #1f6b41;
 
+  /* Usage quality: an ordered scale, not a severity. One slate-blue hue, light
+     (poor) to dark (excellent), checked with the dataviz ordinal validator; every
+     step is at least 3:1 on white (WCAG 1.4.11);
+     "missing" is a hatched neutral for transcripts with no quality label. */
+  --color-quality-poor: #7499b8;
+  --color-quality-weak: #55809f;
+  --color-quality-adequate: #3b6787;
+  --color-quality-good: #264e6b;
+  --color-quality-excellent: #12324a;
+  --color-quality-missing: #7a8894;
+
   /* The one orchestrated moment: awareness-strip cells reveal left to right */
   --animate-strip-in: strip-in 420ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   @keyframes strip-in {
@@ -174,5 +185,12 @@
   }
   html {
     @apply font-sans;
+  }
+}
+
+/* "No quality label" in the quality chart: a hatched neutral, never a quality colour. */
+@layer components {
+  .quality-missing {
+    background: repeating-linear-gradient(135deg, var(--color-quality-missing) 0 1.5px, var(--color-ground) 1.5px 4.5px);
   }
 }

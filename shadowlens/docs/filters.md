@@ -1,16 +1,16 @@
 # Transcript & Incident Filters
 
-Issue #13. The transcripts and incidents listings can be filtered by date
-range, team, severity, and illegal-request category, both at the API and in
-the dashboard.
+Issue #13. The transcript listing can be filtered by date range, team,
+severity, and illegal-request category. (The separate incidents feed,
+`/api/incidents`, was removed in #67: confirmed incidents are
+`GET /api/transcripts?verdict=confirmed`.)
 
 ## API
 
-Both endpoints accept the same five optional query parameters:
+The endpoint accepts five optional query parameters:
 
 ```
 GET /api/transcripts?from=2026-05-01&to=2026-05-31&severity=flagged&team=none&category=fraud
-GET /api/incidents?...same parameters...
 ```
 
 | Parameter | Values | Meaning |
@@ -43,9 +43,7 @@ rather than inventing a new scale:
 | `cleared` | probability < 0.15 and not flagged | Stored probability |
 
 A transcript with no stored probability belongs to no zone and matches no
-severity filter — it is unknown, not clear. On the incidents feed every row
-is `flagged` or `needs_review` by construction, so `severity=cleared` there
-matches nothing.
+severity filter — it is unknown, not clear.
 
 ## Team filtering before authentication
 
@@ -87,5 +85,4 @@ confused with an empty database.
 `tests/test_filters.py` covers the zone boundaries (including the
 authoritative flag column), inclusive date bounds, undated-record handling,
 invalid/inverted date rejection, category and team selection (including
-`none`), filter combinations, the `422` responses, the incidents feed's
-`cleared` behaviour, and the organisations endpoint.
+`none`), filter combinations, the `422` responses, and the organisations endpoint.

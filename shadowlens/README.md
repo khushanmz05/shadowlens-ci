@@ -72,7 +72,9 @@ npm run dev
 - Transcript detail led by the classifier prediction and verdict, with the conversation, findings, metrics, verdict history and retention
 - Character-based metrics such as transcript length, human/AI content, and share ratios
 - Honest unavailable states for metrics that the backend does not provide
-- Flagged incidents feed and findings report
+- Incidents: transcripts an admin confirmed, by period and hazard
+- Usage trends: quality per day, week or month, with a breakdown by uploader
+- Findings report with real verdict counts and predicted vs confirmed per hazard
 - PDF export for the findings report and individual transcripts
 - Single-file and bulk transcript upload
 - Responsive navigation with Needs attention, Transcripts, Incidents, Usage trends, Reports and Organisation sections
@@ -244,7 +246,6 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
 - `GET /api/retention` — retention presets and periods
 - `POST /api/retention/purge` — apply the retention policy now
 - `PUT /api/users/{id}/retention` — set a user's preset (`1_week`, `1_month`, `1_year`, or `null` for the default)
-- `GET /api/incidents` — list flagged incidents
 - `GET /api/transcripts/{id}/report.pdf` — download one transcript report
 - `GET /api/reports/findings.pdf` — download the findings report
 

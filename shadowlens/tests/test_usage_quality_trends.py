@@ -398,3 +398,14 @@ def test_trends_endpoint_rejects_unknown_bucket(tmp_path, monkeypatch):
     response = client.get("/api/trends/usage-quality?bucket=quarter")
 
     assert response.status_code == 422
+
+
+def test_user_breakdown_distribution_includes_undated_transcripts():
+    """Each uploader row must add up: the level columns cover every counted transcript (#67 PR 5)."""
+    records = _records(("2026-05-03T10:00:00", "good"), (None, "good"), ("not a date", None))
+    for record in records:
+        record.update(uploaded_by_user_id=7, user_display_name="Ana")
+    group = trends_module.compute_usage_quality_trends(records, bucket="month", group_by="user")["breakdown"]["groups"][0]
+    assert group["total_transcripts"] == 3
+    assert group["distribution"]["good"] == 2
+    assert sum(group["distribution"].values()) + group["missing_quality"] == group["total_transcripts"]
