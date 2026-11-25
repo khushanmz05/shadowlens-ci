@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -17,19 +17,22 @@ import type { Transcript } from '@/lib/types'
 // admin's confirmation makes a prediction an incident.
 
 function FindingsReport() {
-  const [records, setRecords] = useState<Transcript[] | null>(null)
-  const [error, setError] = useState('')
+  // Each response is tagged with the attempt it answers, so loading and errors
+  // are derived and a stale retry can never overwrite a newer one.
+  const [attempt, setAttempt] = useState(0)
+  const [settled, setSettled] = useState<{ attempt: number; records: Transcript[] | null; error: string } | null>(null)
 
-  const load = useCallback(() => {
+  useEffect(() => {
     let cancelled = false
-    setError('')
-    setRecords(null)
     getJson<Transcript[]>('/transcripts')
-      .then(items => { if (!cancelled) setRecords(items) })
-      .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason)) })
+      .then(items => { if (!cancelled) setSettled({ attempt, records: items, error: '' }) })
+      .catch(reason => { if (!cancelled) setSettled({ attempt, records: null, error: reason instanceof Error ? reason.message : String(reason) }) })
     return () => { cancelled = true }
-  }, [])
-  useEffect(load, [load])
+  }, [attempt])
+
+  const current = settled?.attempt === attempt ? settled : null
+  const records = current?.records ?? null
+  const error = current?.error ?? ''
 
   const download = () => downloadFile('/reports/findings.pdf', 'shadowlens-findings-report.pdf')
     .catch(reason => toast.error(reason instanceof Error ? reason.message : 'The PDF could not be downloaded'))
@@ -45,7 +48,7 @@ function FindingsReport() {
         actions={counts && counts.analysed > 0 ? <Button onClick={download}><Download aria-hidden="true"/>Download PDF</Button> : undefined}
       />
 
-      {error ? <ErrorState message={error} onRetry={load}/>
+      {error ? <ErrorState message={error} onRetry={() => setAttempt(n => n + 1)}/>
         : !records || !counts ? <TableSkeleton columns={4} rows={5}/>
         : counts.analysed === 0 ? (
           <EmptyState
