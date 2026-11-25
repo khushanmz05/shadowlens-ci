@@ -8,6 +8,8 @@ import { Input } from '@/components/ui/input'
 // Confirmation for irreversible actions (deleting a transcript or an
 // organisation), replacing window.confirm/prompt (issue #67). With
 // `requireText`, the confirm button stays disabled until it is typed exactly.
+// Usually a trigger opens it; pass `open` and `onOpenChange` instead to open
+// it from code (stepping down to manager is chosen in a select).
 
 type Props = {
   title: string
@@ -17,11 +19,15 @@ type Props = {
   requireText?: string
   onConfirm: () => void | Promise<void>
   /** The element that opens the dialog, usually a <Button>. */
-  trigger: React.ReactElement
+  trigger?: React.ReactElement
+  /** Controlled mode: the parent opens and closes the dialog. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function ConfirmDialog({ title, description, confirmLabel, destructive = false, requireText, onConfirm, trigger }: Props) {
-  const [open, setOpen] = useState(false)
+export function ConfirmDialog({ title, description, confirmLabel, destructive = false, requireText, onConfirm, trigger, open: openProp, onOpenChange }: Props) {
+  const [openState, setOpenState] = useState(false)
+  const open = openProp ?? openState
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -29,7 +35,8 @@ export function ConfirmDialog({ title, description, confirmLabel, destructive = 
 
   // Every close (cancel, Escape, success) starts the next opening clean.
   function changeOpen(next: boolean) {
-    setOpen(next)
+    setOpenState(next)
+    onOpenChange?.(next)
     if (!next) { setTyped(''); setError('') }
   }
 
@@ -50,7 +57,7 @@ export function ConfirmDialog({ title, description, confirmLabel, destructive = 
 
   return (
     <AlertDialog open={open} onOpenChange={changeOpen}>
-      <AlertDialogTrigger render={trigger}/>
+      {trigger && <AlertDialogTrigger render={trigger}/>}
       <AlertDialogContent>
         <form className="contents" onSubmit={event => { event.preventDefault(); confirm() }}>
         <AlertDialogHeader>

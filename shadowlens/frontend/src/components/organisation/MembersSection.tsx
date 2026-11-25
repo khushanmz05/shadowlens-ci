@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { toast } from 'sonner'
+import ConfirmDialog from '@/components/ConfirmDialog'
+import { Button } from '@/components/ui/button'
+import { sendJson } from '@/lib/api'
+import { ROLE_LABELS, memberFacts, memberName, type Member, type OrganisationDetails, type Role, errorText } from '@/lib/organisation'
+import RoleSelect from './RoleSelect'
+import { Section, SectionError } from './Section'
+
+// Members and roles (issue #67). Admins change roles with a select and remove
+// members after a confirmation; the only admin's controls are disabled and the
+// row says why. Stepping yourself down to manager asks first.
+
+type Props = {
+  details: OrganisationDetails
+  members: Member[]
+  myId: number
+  /** Re-read the user and the organisation after a change. */
+  onChanged: () => Promise<void>
+  /** You left: the page moves away. */
+  onLeft: () => Promise<void>
+}
+
+export function MembersSection({ details, members, myId, onChanged, onLeft }: Props) {
+  const isAdmin = details.permissions.manage_organisation
+  const [error, setError] = useState('')
+  const [stepDown, setStepDown] = useState<Member | null>(null)
+
+  async function setRole(member: Member, role: Role) {
+    setError('')
+    try {
+      await sendJson(`/organisations/${details.id}/members/${member.user_id}`, { method: 'PUT', body: JSON.stringify({ role }) })
+      toast(member.user_id === myId ? `You are now a ${ROLE_LABELS[role].toLowerCase()}` : `${memberName(member)} is now ${role === 'admin' ? 'an admin' : 'a manager'}`)
+      await onChanged()
+    } catch (err) {
+      setError(errorText(err, 'The role could not be changed'))
+    }
+  }
+
+  function chooseRole(member: Member, role: Role) {
+    if (role === member.role) return
+    if (member.user_id === myId && role === 'manager') { setStepDown(member); return }
+    void setRole(member, role)
+  }
+
+  async function remove(member: Member) {
+    // Errors stay in the dialog (ConfirmDialog shows what the server said).
+    await sendJson(`/organisations/${details.id}/members/${member.user_id}`, { method: 'DELETE' })
+    if (member.user_id === myId) { toast(`You left ${details.name}`); await onLeft(); return }
+    toast(`${memberName(member)} was removed from ${details.name}`)
+    await onChanged()
+  }
+
+  return (
+    <Section
+      id="members-title"
+      title="Members"
+      description={isAdmin ? 'Admins manage the organisation and read conversations. Managers see findings only.' : 'Only admins can change members.'}
+    >
+      <SectionError message={error}/>
+      <ul aria-labelledby="members-title" className="divide-y divide-hairline">
+        {members.map(member => {
+          const facts = memberFacts(member, members, myId, isAdmin)
+          const name = memberName(member)
+          return (
+            <li key={member.user_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_6.5rem]">
+              <div className="col-span-2 min-w-0 sm:col-span-1">
+                <p className="truncate font-bold text-ink">{name}{facts.you && <span className="font-normal text-muted-ink"> (you)</span>}</p>
+                {member.display_name && <p className="truncate text-sm text-muted-ink">{member.email}</p>}
+                {isAdmin && facts.onlyAdmin && <p className="text-sm text-muted-ink">The only admin. Make someone else an admin before changing this role or {facts.you ? 'leaving' : 'removing them'}.</p>}
+              </div>
+              {isAdmin
+                ? <RoleSelect value={member.role} label={`Role of ${name}`} disabled={!facts.canChangeRole} onChange={role => chooseRole(member, role)}/>
+                : <span className="text-[15px] text-ink">{ROLE_LABELS[member.role]}</span>}
+              <span className="justify-self-end">
+                {isAdmin && facts.canRemove && (
+                  <ConfirmDialog
+                    title={facts.you ? `Leave ${details.name}?` : `Remove ${name}?`}
+                    description={facts.you
+                      ? 'You will lose access to its transcripts and findings. An admin can invite you again.'
+                      : `${name} loses access to ${details.name}. Transcripts they uploaded stay with the organisation.`}
+                    confirmLabel={facts.you ? 'Leave organisation' : 'Remove member'}
+                    destructive
+                    onConfirm={() => remove(member)}
+                    trigger={<Button variant="ghost" aria-label={facts.you ? `Leave ${details.name}` : `Remove ${name}`}>{facts.removeLabel}</Button>}
+                  />
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <ConfirmDialog
+        open={stepDown != null}
+        onOpenChange={open => { if (!open) setStepDown(null) }}
+        title="Step down to manager?"
+        description="You will no longer be able to manage this organisation, give verdicts or read conversation text. Another admin can make you an admin again."
+        confirmLabel="Step down"
+        onConfirm={async () => {
+          if (!stepDown) return
+          await sendJson(`/organisations/${details.id}/members/${stepDown.user_id}`, { method: 'PUT', body: JSON.stringify({ role: 'manager' }) })
+          toast('You are now a manager')
+          await onChanged()
+        }}
+      />
+    </Section>
+  )
+}
+
+export default MembersSection

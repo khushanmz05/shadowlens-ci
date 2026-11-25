@@ -62,3 +62,6 @@ export function deletedMessage(name: string, transcripts: number): string {
 
 /** The token goes in the fragment so it never reaches server logs. */
 export const inviteLink = (origin: string, token: string) => `${origin}/invite#${token}`
+
+/** The message of a failed request, or a fallback. */
+export const errorText = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback
