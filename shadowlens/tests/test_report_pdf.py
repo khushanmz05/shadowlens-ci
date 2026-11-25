@@ -30,9 +30,9 @@ def test_summary_has_the_real_verdict_counts():
 
 def test_by_hazard_lines_use_the_app_labels():
     pdf = report_pdf.build_findings_pdf(RECORDS)
-    assert b"- Privacy leak: 2 predicted, 1 confirmed, 0 false alarms" in pdf
-    assert b"- Fraud: 2 predicted, 1 confirmed, 1 false alarm" in pdf
-    assert b"- Illegal content: 0 predicted, 0 confirmed, 0 false alarms" in pdf
+    assert b"- Privacy leak: 2 predicted, 1 confirmed, 0 false alarms, 1 awaiting a verdict" in pdf
+    assert b"- Fraud: 2 predicted, 1 confirmed, 1 false alarm, 0 awaiting a verdict" in pdf
+    assert b"- Illegal content: 0 predicted, 0 confirmed, 0 false alarms, 0 awaiting a verdict" in pdf
 
 
 def test_each_transcript_shows_level_hazard_and_verdict():

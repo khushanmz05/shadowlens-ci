@@ -29,10 +29,10 @@ test('reportCounts: analysed, confirmed, false alarms, awaiting a verdict', () =
 test('hazardRows: every hazard in the fixed order, predicted vs confirmed vs false alarm', () => {
   const rows = hazardRows(records)
   assert.deepEqual(rows.map(r => r.hazard), ['privacy_leak', 'fraud', 'illegal_content', 'policy_violation', 'other', null])
-  assert.deepEqual(rows[0], { hazard: 'privacy_leak', predicted: 2, confirmed: 1, falseAlarms: 0 })
-  assert.deepEqual(rows[1], { hazard: 'fraud', predicted: 3, confirmed: 1, falseAlarms: 1 })
-  assert.deepEqual(rows[2], { hazard: 'illegal_content', predicted: 0, confirmed: 0, falseAlarms: 0 })
-  assert.deepEqual(rows[5], { hazard: null, predicted: 0, confirmed: 0, falseAlarms: 1 })
+  assert.deepEqual(rows[0], { hazard: 'privacy_leak', predicted: 2, confirmed: 1, falseAlarms: 0, awaiting: 1 })
+  assert.deepEqual(rows[1], { hazard: 'fraud', predicted: 3, confirmed: 1, falseAlarms: 1, awaiting: 1 })
+  assert.deepEqual(rows[2], { hazard: 'illegal_content', predicted: 0, confirmed: 0, falseAlarms: 0, awaiting: 0 })
+  assert.deepEqual(rows[5], { hazard: null, predicted: 0, confirmed: 0, falseAlarms: 1, awaiting: 0 })
 })
 
 test('hazardRows: the "no hazard predicted" row only appears when it has a verdict', () => {
@@ -44,5 +44,6 @@ test('hazardLinks point at the pre-filtered lists', () => {
     predicted: '/transcripts?hazard=fraud',
     confirmed: '/incidents?hazard=fraud',
     falseAlarms: '/transcripts?hazard=fraud&verdict=false_alarm',
+    awaiting: '/transcripts?hazard=fraud&verdict=none',
   })
 })

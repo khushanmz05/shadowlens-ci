@@ -49,7 +49,7 @@ export type Trends = {
 
 /** Quality level names, worst to best; "missing" is a transcript with no stored label. */
 export const QUALITY_LABELS: Record<string, string> = {
-  poor: 'Poor', weak: 'Weak', adequate: 'Adequate', good: 'Good', excellent: 'Excellent', missing: 'No classification',
+  poor: 'Poor', weak: 'Weak', adequate: 'Adequate', good: 'Good', excellent: 'Excellent', missing: 'No quality label',
 }
 const qualityLabel = (level: string) => QUALITY_LABELS[level] ?? level
 
@@ -80,6 +80,14 @@ export function rangeLine(data: Trends): string {
   const { periods } = data
   if (!data.summary.total_transcripts) return count
   if (!periods.length) return `${count} · no upload dates`
+  if (data.bucket === 'week') {
+    // From the first week's Monday to the last week's Sunday.
+    const start = fromKey(periods[0].period)
+    const end = fromKey(periods[periods.length - 1].period)
+    end.setUTCDate(end.getUTCDate() + 6)
+    const day = (d: Date, year: boolean) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}${year ? ` ${d.getUTCFullYear()}` : ''}`
+    return `${count} · ${day(start, start.getUTCFullYear() !== end.getUTCFullYear())} – ${day(end, true)} · weekly`
+  }
   const first = periods[0].label, last = periods[periods.length - 1].label
   return `${count} · ${first === last ? first : `${first} – ${last}`} · ${BUCKET_ADVERBS[data.bucket]}`
 }

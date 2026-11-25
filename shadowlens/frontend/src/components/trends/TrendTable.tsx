@@ -19,7 +19,7 @@ export function TrendTable({ label, firstHeader, rows, levels }: { label: string
           <TableHead className={HEAD_CLASS}>{firstHeader}</TableHead>
           <TableHead className={NUM_HEAD}>Transcripts</TableHead>
           {levels.map(level => <TableHead key={level} className={NUM_HEAD}>{QUALITY_LABELS[level] ?? level}</TableHead>)}
-          <TableHead className={NUM_HEAD}>No classification</TableHead>
+          <TableHead className={NUM_HEAD}>No quality label</TableHead>
           <TableHead className={NUM_HEAD}>Average score</TableHead>
         </TableRow>
       </TableHeader>

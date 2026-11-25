@@ -36,9 +36,10 @@ test('formatScore: two decimals out of 5, or unavailable', () => {
 
 test('rangeLine names the count, the range and the bucket', () => {
   assert.equal(rangeLine(trends([period('2026-05', 'May 2026'), period('2026-11', 'November 2026')])), '2 transcripts · May 2026 – November 2026 · monthly')
-  assert.equal(rangeLine(trends([period('2026-11-02', 'Week of 2 Nov 2026')], 1, 'week')), '1 transcript · Week of 2 Nov 2026 · weekly')
+  assert.equal(rangeLine(trends([period('2026-11-02', 'Week of 2 Nov 2026')], 1, 'week')), '1 transcript · 2 Nov – 8 Nov 2026 · weekly')
   assert.equal(rangeLine(trends([], 3)), '3 transcripts · no upload dates')
   assert.equal(rangeLine(trends([], 0)), '0 transcripts')
+  assert.equal(rangeLine(trends([period('2025-12-29', 'Week of 29 Dec 2025'), period('2026-01-12', 'Week of 12 Jan 2026')], 2, 'week')), '2 transcripts · 29 Dec 2025 – 18 Jan 2026 · weekly')
 })
 
 test('fillPeriods adds empty months, weeks and days between the first and last', () => {
@@ -61,7 +62,7 @@ test('barSegments: worst level at the base, no zero segments, missing on top', (
 test('barLabel reads every count, the average and the period', () => {
   assert.equal(
     barLabel(period('2026-11', 'November 2026', dist(2, 0, 3, 0, 1), 1), LEVELS),
-    'November 2026: 7 transcripts. Poor 2, Adequate 3, Excellent 1, No classification 1. Average score 2.00 / 5.',
+    'November 2026: 7 transcripts. Poor 2, Adequate 3, Excellent 1, No quality label 1. Average score 2.00 / 5.',
   )
   assert.equal(barLabel({ ...period('2026-12', 'December 2026', dist()), average_score: null }, LEVELS), 'December 2026: no transcripts.')
 })

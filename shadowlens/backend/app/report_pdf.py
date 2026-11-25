@@ -82,8 +82,10 @@ def build_findings_pdf(transcripts: list[dict]) -> bytes:
         matching = [item for item, a in assessed if a.get("hazard") == hazard]
         hazard_confirmed = sum(1 for item in matching if verdict_of(item) == "confirmed")
         hazard_false = sum(1 for item in matching if verdict_of(item) == "false_alarm")
+        hazard_awaiting = sum(1 for item in matching if not item.get("verdict"))
         lines.append((
-            f"- {label}: {len(matching)} predicted, {hazard_confirmed} confirmed, {_plural(hazard_false, 'false alarm')}",
+            f"- {label}: {len(matching)} predicted, {hazard_confirmed} confirmed, "
+            f"{_plural(hazard_false, 'false alarm')}, {hazard_awaiting} awaiting a verdict",
             10,
         ))
     lines.extend([("", 10), ("Transcripts", 14)])

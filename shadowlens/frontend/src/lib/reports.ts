@@ -8,7 +8,7 @@ import { HAZARD_KEYS } from './transcriptList.ts'
 
 export type ReportCounts = { analysed: number; confirmed: number; falseAlarms: number; awaiting: number }
 /** `hazard: null` collects verdicts on transcripts the classifier gave no hazard. */
-export type HazardRow = { hazard: string | null; predicted: number; confirmed: number; falseAlarms: number }
+export type HazardRow = { hazard: string | null; predicted: number; confirmed: number; falseAlarms: number; awaiting: number }
 
 const verdictOf = (record: Transcript) => record.verdict?.verdict
 
@@ -28,6 +28,7 @@ function row(records: Transcript[], hazard: string | null): HazardRow {
     predicted: hazard ? matching.length : 0,
     confirmed: matching.filter(r => verdictOf(r) === 'confirmed').length,
     falseAlarms: matching.filter(r => verdictOf(r) === 'false_alarm').length,
+    awaiting: matching.filter(isAwaitingVerdict).length,
   }
 }
 
@@ -43,5 +44,6 @@ export function hazardLinks(hazard: string) {
     predicted: `/transcripts?hazard=${hazard}`,
     confirmed: `/incidents?hazard=${hazard}`,
     falseAlarms: `/transcripts?hazard=${hazard}&verdict=false_alarm`,
+    awaiting: `/transcripts?hazard=${hazard}&verdict=none`,
   }
 }

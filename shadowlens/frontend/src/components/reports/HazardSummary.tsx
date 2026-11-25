@@ -13,18 +13,19 @@ const NUM_HEAD = cn(HEAD_CLASS, 'text-right')
 
 function CountLink({ value, to, label }: { value: number; to: string | null; label: string }) {
   if (!value || !to) return <span className={value ? 'text-ink' : 'text-muted-ink'}>{value}</span>
-  return <Link to={to} aria-label={`${value} ${label}`} className="font-bold text-ink underline decoration-hairline decoration-2 underline-offset-4 hover:decoration-ink">{value}</Link>
+  return <Link to={to} aria-label={`${value} ${label}`} className="font-bold text-ink underline decoration-muted-ink/60 decoration-1 underline-offset-4 hover:decoration-ink hover:decoration-2">{value}</Link>
 }
 
 export function HazardSummary({ rows }: { rows: HazardRow[] }) {
   return (
-    <Table label="By hazard table" className="min-w-[560px]">
+    <Table label="By hazard table" className="min-w-[640px]">
       <TableHeader>
         <TableRow className="border-hairline hover:bg-transparent">
           <TableHead className={HEAD_CLASS}>Hazard</TableHead>
           <TableHead className={NUM_HEAD}>Predicted</TableHead>
           <TableHead className={NUM_HEAD}>Confirmed incidents</TableHead>
           <TableHead className={NUM_HEAD}>False alarms</TableHead>
+          <TableHead className={NUM_HEAD}>Awaiting a verdict</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -39,6 +40,7 @@ export function HazardSummary({ rows }: { rows: HazardRow[] }) {
               <TableCell className={NUM}>{row.hazard ? <CountLink value={row.predicted} to={links!.predicted} label={`predicted ${name}: show transcripts`}/> : <span className="text-muted-ink">–</span>}</TableCell>
               <TableCell className={NUM}><CountLink value={row.confirmed} to={links?.confirmed ?? null} label={`confirmed ${name} incidents: show incidents`}/></TableCell>
               <TableCell className={NUM}><CountLink value={row.falseAlarms} to={links?.falseAlarms ?? null} label={`${name} false alarms: show transcripts`}/></TableCell>
+              <TableCell className={NUM}>{row.hazard ? <CountLink value={row.awaiting} to={links!.awaiting} label={`${name} awaiting a verdict: show transcripts`}/> : <span className="text-muted-ink">–</span>}</TableCell>
             </TableRow>
           )
         })}

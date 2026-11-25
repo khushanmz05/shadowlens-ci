@@ -16,6 +16,8 @@ import type { Transcript } from '@/lib/types'
 // verdict counts next to the classifier's predictions, and the PDF. Only an
 // admin's confirmation makes a prediction an incident.
 
+const TILE_LINK = 'underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink'
+
 function FindingsReport() {
   // Each response is tagged with the attempt it answers, so loading and errors
   // are derived and a stale retry can never overwrite a newer one.
@@ -60,15 +62,15 @@ function FindingsReport() {
           <>
             <section aria-label="Totals, all time" className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
               <CountTile value={counts.analysed} label={counts.analysed === 1 ? 'analysed transcript' : 'analysed transcripts'}/>
-              <CountTile value={counts.confirmed} label={<Link to="/incidents" className="underline decoration-hairline decoration-2 underline-offset-4 hover:decoration-muted-ink">{counts.confirmed === 1 ? 'confirmed incident' : 'confirmed incidents'}</Link>}/>
-              <CountTile value={counts.falseAlarms} label={counts.falseAlarms === 1 ? 'false alarm' : 'false alarms'}/>
+              <CountTile value={counts.confirmed} label={<Link to="/incidents" className={TILE_LINK}>{counts.confirmed === 1 ? 'confirmed incident' : 'confirmed incidents'}</Link>}/>
+              <CountTile value={counts.falseAlarms} label={<Link to="/transcripts?verdict=false_alarm" className={TILE_LINK}>{counts.falseAlarms === 1 ? 'false alarm' : 'false alarms'}</Link>}/>
               <CountTile value={counts.awaiting} label="awaiting a verdict"/>
             </section>
 
             <section aria-labelledby="hazard-heading" className="overflow-hidden rounded-[10px] border border-hairline bg-surface">
               <div className="grid gap-1 border-b border-hairline px-4 py-3">
                 <h2 id="hazard-heading" className="text-[17px] font-bold text-ink">By hazard</h2>
-                <p className="text-[13px] text-pretty text-muted-ink">Predicted: the classifier flagged the transcript or marked it for review. Confirmed incidents and false alarms are an admin's verdict.</p>
+                <p className="text-[13px] text-pretty text-muted-ink">Predicted: the classifier flagged the transcript or marked it for review. Confirmed incidents and false alarms are an admin's verdict; the rest await one.</p>
               </div>
               <HazardSummary rows={hazardRows(records)}/>
             </section>

@@ -68,7 +68,7 @@ function UsageTrends() {
           <div aria-busy={loading} className="grid gap-5">
             <TrendCounts summary={summary}/>
             <div className="grid gap-1 text-[13px] text-muted-ink">
-              {summary.missing_quality > 0 && <p>{plural(summary.missing_quality, 'transcript has', 'transcripts have')} no quality label: counted in the totals, left out of the average score.</p>}
+              {summary.missing_quality > 0 && <p>Transcripts with no quality label are counted in the totals and left out of the average score.</p>}
               {summary.undated_transcripts > 0 && <p>{plural(summary.undated_transcripts, 'transcript has', 'transcripts have')} no usable upload date: counted in the totals, not placed on the chart.</p>}
               <p>The average score maps each quality label to 1–5, from poor (1) to excellent (5).</p>
             </div>
@@ -82,7 +82,7 @@ function UsageTrends() {
                 <div className="px-4 pt-4 pb-3"><QualityChart periods={periods} levels={levels} bucket={data.bucket}/></div>
                 {/* The chart's table view; open by default for months, where it is short. */}
                 <details key={data.bucket} open={data.bucket === 'month'} className="group border-t border-hairline">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 font-bold text-ink outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-3 font-bold text-ink outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
                     <ChevronRight aria-hidden="true" size={16} className="text-muted-ink transition-transform group-open:rotate-90 motion-reduce:transition-none"/>
                     Numbers by period
                     <span className="font-normal text-muted-ink">({plural(data.periods.length, 'period', 'periods')} with transcripts)</span>
@@ -103,9 +103,9 @@ function UsageTrends() {
               <section aria-labelledby="uploader-heading" className={SECTION}>
                 <div className={SECTION_HEAD}>
                   <h2 id="uploader-heading" className="text-[17px] font-bold text-ink">By uploader</h2>
-                  {data.breakdown.unassigned_transcripts > 0 && (
-                    <p className="text-[13px] text-muted-ink">{plural(data.breakdown.unassigned_transcripts, 'transcript has', 'transcripts have')} no recorded uploader</p>
-                  )}
+                  <p className="text-[13px] text-muted-ink">
+                    Whole range{data.breakdown.unassigned_transcripts > 0 && ` · ${plural(data.breakdown.unassigned_transcripts, 'transcript has', 'transcripts have')} no recorded uploader`}
+                  </p>
                 </div>
                 {data.breakdown.available
                   ? <TrendTable label="Quality by uploader table" firstHeader="Uploader" levels={levels} rows={data.breakdown.groups}/>

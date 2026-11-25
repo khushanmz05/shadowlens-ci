@@ -20,6 +20,7 @@ const SWATCH: Record<string, string> = {
 }
 const SLOT: Record<Bucket, number> = { month: 64, week: 28, day: 14 }
 const PLOT_HEIGHT = 200
+const HEAD = 22 // room above the tallest bar for its average
 
 function axisTop(max: number): number {
   if (max <= 4) return Math.max(max, 1)
@@ -81,10 +82,19 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
   const ticks = [top, top / 2, 0].filter((tick, i, all) => Number.isInteger(tick) && all.indexOf(tick) === i)
   const slot = SLOT[bucket]
 
-  // Keep the newest period in view on load and after the bucket changes.
+  const [overflowing, setOverflowing] = useState(false)
+
+  // Keep the newest period in view on load and after the bucket changes, and
+  // say so when earlier periods are scrolled out of view.
   useLayoutEffect(() => {
     const el = scroller.current
-    if (el) el.scrollLeft = el.scrollWidth
+    if (!el) return
+    el.scrollLeft = el.scrollWidth
+    const measure = () => setOverflowing(el.scrollWidth > el.clientWidth + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
   }, [periods])
 
   // Place the tooltip over the active bar, measured against the wrapper so the
@@ -113,13 +123,16 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
     setFocused(next)
   }
 
+  const y = (tick: number) => HEAD + PLOT_HEIGHT - (tick / top) * PLOT_HEIGHT
+  const showAverages = bucket !== 'day'
+
   return (
     <div ref={wrapper} className="relative">
       {active != null && periods[active] && <Tooltip period={periods[active]} levels={levels} left={tipLeft}/>}
       <div className="flex">
         {/* Y axis: transcript counts */}
-        <div aria-hidden="true" className="relative mr-2 w-7 shrink-0 text-right text-[12px] text-muted-ink tabular-nums" style={{ height: PLOT_HEIGHT }}>
-          {ticks.map(tick => <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: PLOT_HEIGHT - (tick / top) * PLOT_HEIGHT }}>{tick}</span>)}
+        <div aria-hidden="true" className="relative mr-2 w-7 shrink-0 text-right text-[12px] text-muted-ink tabular-nums" style={{ height: HEAD + PLOT_HEIGHT }}>
+          {ticks.map(tick => <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: y(tick) }}>{tick}</span>)}
         </div>
         <div
           ref={scroller}
@@ -133,21 +146,30 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
         >
           <div className="relative" style={{ minWidth: Math.max(periods.length * slot, 0) }}>
             {/* Recessive gridlines */}
-            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0" style={{ height: PLOT_HEIGHT }}>
-              {ticks.map(tick => <span key={tick} className={cn('absolute inset-x-0 border-t', tick === 0 ? 'border-muted-ink/50' : 'border-hairline')} style={{ top: PLOT_HEIGHT - (tick / top) * PLOT_HEIGHT }}/>)}
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0" style={{ height: HEAD + PLOT_HEIGHT }}>
+              {ticks.map(tick => <span key={tick} className={cn('absolute inset-x-0 border-t', tick === 0 ? 'border-muted-ink/50' : 'border-hairline')} style={{ top: y(tick) }}/>)}
             </div>
-            <ol aria-hidden="true" className="relative flex" style={{ height: PLOT_HEIGHT }}>
+            <ol aria-hidden="true" className="relative flex" style={{ height: HEAD + PLOT_HEIGHT }}>
               {periods.map((period, index) => {
                 const height = (period.total_transcripts / top) * PLOT_HEIGHT
+                const keyboard = focused === index && hovered == null
                 return (
                   <li
                     key={period.period}
                     data-index={index}
                     onMouseEnter={() => setHovered(index)}
                     onMouseLeave={() => setHovered(null)}
-                    className={cn('flex h-full flex-1 items-end justify-center', active === index && 'bg-ground')}
+                    className={cn(
+                      'flex h-full flex-1 flex-col items-center justify-end rounded-[4px]',
+                      hovered === index && 'bg-ground',
+                      keyboard && 'outline-2 -outline-offset-2 outline-focus outline-solid',
+                    )}
                     style={{ minWidth: slot }}
                   >
+                    {/* The average score leads each bar: the answer to "is quality improving?" */}
+                    {showAverages && period.average_score != null && (
+                      <span className="mb-1 text-[12px] leading-none font-bold text-ink tabular-nums">{period.average_score.toFixed(2)}</span>
+                    )}
                     {period.total_transcripts > 0 && (
                       <span className="flex flex-col-reverse gap-[2px] overflow-hidden rounded-t-[4px]" style={{ height, width: Math.max(6, Math.round(slot * 0.6)), maxWidth: '60%' }}>
                         {barSegments(period, levels).map(s => <span key={s.level} className={cn('min-h-[2px] w-full', SWATCH[s.level])} style={{ flexGrow: s.count, flexBasis: 0 }}/>)}
@@ -158,15 +180,25 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
               })}
             </ol>
             <ol aria-hidden="true" className="flex pt-2 text-[12px] text-muted-ink">
-              {periods.map((period, index) => (
-                <li key={period.period} className="relative h-4 flex-1" style={{ minWidth: slot }}>
-                  {tickLabel(period, index, bucket) && <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{tickLabel(period, index, bucket)}</span>}
-                </li>
-              ))}
+              {periods.map((period, index) => {
+                const label = tickLabel(period, index, bucket)
+                // First and last labels align to the plot's edges so neither is clipped.
+                const place = index === 0 ? 'left-0' : index === periods.length - 1 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                return (
+                  <li key={period.period} className="relative h-4 flex-1" style={{ minWidth: slot }}>
+                    {label && <span className={cn('absolute whitespace-nowrap', place)}>{label}</span>}
+                  </li>
+                )
+              })}
             </ol>
           </div>
         </div>
       </div>
+      <p className="mt-2 text-[13px] text-muted-ink">
+        {showAverages && 'Above each bar: the average quality score out of 5. '}
+        {overflowing && 'Scroll the chart sideways for earlier periods. '}
+        Focus the chart and use the arrow keys to read each period.
+      </p>
       {/* Reads the period the arrow keys moved to (WCAG 4.1.3). */}
       <p role="status" className="sr-only">{focused != null && periods[focused] ? barLabel(periods[focused], levels) : ''}</p>
     </div>
