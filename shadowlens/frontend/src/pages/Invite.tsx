@@ -1,34 +1,26 @@
-import { useEffect, useState } from 'react'
-import { AlertTriangle, LogIn, UserPlus } from 'lucide-react'
-import { rememberOrganisation, type User } from '../auth'
-import Logo from '../components/Logo'
+import { useEffect, useRef, useState } from 'react'
+import { rememberOrganisation, type User } from '@/auth'
+import { AuthFrame, AuthWaiting, Field, FormError } from '@/components/auth/AuthFrame'
+import { Button } from '@/components/ui/button'
+import { MIN_PASSWORD, asProblem, expiryLine, inviteSummary, passwordProblem, roleSentence, tokenFromHash, type Preview, type Problem } from '@/lib/invite'
 
-// Accepting an invitation link (issue #57). This page works signed out, so it
-// sits outside <AuthGate>. The token is read from the URL fragment
+// Accepting an invitation link (issues #57, #67). This page works signed out,
+// so it sits outside <AuthGate>. The token is read from the URL fragment
 // (/invite#<token>), which browsers never send to the server, and is passed to
 // the API in request bodies only.
 
 const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
-
-type Preview = { organisation_id: number; organisation_name: string; role: 'admin' | 'manager'; email: string | null; expires_at: string; invited_by: string | null }
-type Problem = { reason: string; message: string }
+const TEXT_BUTTON = 'cursor-pointer font-bold text-ink underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
     const detail = payload?.detail
-    const problem: Problem = typeof detail === 'object' && detail?.message ? detail : { reason: 'error', message: typeof detail === 'string' ? detail : `Request failed (${response.status})` }
+    const problem: Problem = typeof detail === 'object' && detail?.message ? detail : { reason: 'error', message: typeof detail === 'string' ? detail : `Request failed (${response.status}). Try again.` }
     throw problem
   }
   return payload
-}
-
-const asProblem = (err: unknown): Problem => (err && typeof err === 'object' && 'message' in err ? err as Problem : { reason: 'error', message: 'Something went wrong. Try again.' })
-
-const ROLE_TEXT = {
-  admin: 'As an admin you can read conversations, delete transcripts and manage the organisation.',
-  manager: 'As a manager you can upload transcripts and see findings, incidents and reports, but not raw conversation text.',
 }
 
 function goToDashboard(organisationId: number) {
@@ -36,26 +28,35 @@ function goToDashboard(organisationId: number) {
   window.location.replace('/')
 }
 
+/** Opening another invitation link in this tab only changes the fragment: start again from the new token. */
 export default function InvitePage() {
-  const [token] = useState(() => decodeURIComponent(window.location.hash.slice(1)).trim())
+  const [token, setToken] = useState(() => tokenFromHash(window.location.hash))
+  useEffect(() => {
+    const read = () => setToken(tokenFromHash(window.location.hash))
+    window.addEventListener('hashchange', read)
+    return () => window.removeEventListener('hashchange', read)
+  }, [])
+  return <Invitation key={token} token={token}/>
+}
+
+function Invitation({ token }: { token: string }) {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [user, setUser] = useState<User | null>(null)
-  const [fatal, setFatal] = useState<Problem | null>(null)
+  const [fatal, setFatal] = useState<Problem | null>(
+    token ? null : { reason: 'invalid', message: 'This invitation link is incomplete. Open the full link you were sent.' },
+  )
+  const [loading, setLoading] = useState(!!token)
   const [error, setError] = useState<Problem | null>(null)
-  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<'register' | 'signin'>('register')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
+  const firstField = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (!token) {
-      setFatal({ reason: 'invalid', message: 'This invitation link is incomplete. Open the full link you were sent.' })
-      setLoading(false)
-      return
-    }
+    if (!token) return
     Promise.all([
       post<Preview>('/invitations/lookup', { token }),
       fetch(`${API}/auth/me`).then(r => (r.ok ? r.json() : null)).catch(() => null),
@@ -71,61 +72,118 @@ export default function InvitePage() {
     try { await action() } catch (err) { setError(asProblem(err)); setBusy(false) }
   }
 
-  const accept = () => run(async () => {
-    const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
-    goToDashboard(joined.organisation_id)
-  })
-
-  const register = (event: React.FormEvent) => {
-    event.preventDefault()
-    if (password !== confirm) { setError({ reason: 'mismatch', message: 'The two passwords do not match.' }); return }
-    run(async () => {
-      await post('/invitations/register', { token, email, display_name: name, password })
-      goToDashboard(preview!.organisation_id)
-    })
+  // Switching between "create an account" and "sign in" keeps the email and
+  // puts focus on the first field of the new form.
+  function switchTo(next: 'register' | 'signin') {
+    setMode(next)
+    setError(null)
+    setConfirm('')
+    requestAnimationFrame(() => firstField.current?.focus())
   }
 
-  const signInAndAccept = (event: React.FormEvent) => {
+  if (loading) return <AuthWaiting label="Checking your invitation…"/>
+
+  if (fatal || !preview) {
+    return (
+      <AuthFrame title="This invitation can't be used" lead="Ask the person who invited you for a new link.">
+        <FormError>{fatal?.message ?? 'Something went wrong. Try again.'}</FormError>
+        <p className="text-[15px] text-muted-ink">Already have an account? <a href="/" className={TEXT_BUTTON}>Go to sign in</a></p>
+      </AuthFrame>
+    )
+  }
+
+  const organisation = preview.organisation_name
+  const lead = (
+    <>
+      <p>{inviteSummary(preview)} {roleSentence(preview.role)}</p>
+      <p className="mt-2 text-[13px]">{expiryLine(preview)}</p>
+    </>
+  )
+
+  if (user) {
+    const accept = () => run(async () => {
+      const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
+      goToDashboard(joined.organisation_id)
+    })
+    const useAnother = async () => {
+      await fetch(`${API}/auth/logout`, { method: 'POST' }).catch(() => undefined)
+      setUser(null)
+      switchTo('signin')
+    }
+    return (
+      <AuthFrame title={`Join ${organisation}`} lead={lead}>
+        <p className="text-[15px] text-ink">You are signed in as <strong className="font-bold">{user.email}</strong>.</p>
+        <FormError>{error?.message}</FormError>
+        <Button type="button" onClick={accept} disabled={busy} className="h-10 w-full">{busy ? 'Joining…' : `Join ${organisation}`}</Button>
+        <p className="text-[15px] text-muted-ink">Not you? <button type="button" onClick={useAnother} className={TEXT_BUTTON}>Use another account</button></p>
+      </AuthFrame>
+    )
+  }
+
+  const registering = mode === 'register'
+  const restricted = !!preview.email
+
+  function submit(event: React.FormEvent) {
     event.preventDefault()
-    run(async () => {
+    if (registering) {
+      const problem = passwordProblem(password, confirm)
+      if (problem) { setError({ reason: 'password', message: problem }); return }
+      void run(async () => {
+        await post('/invitations/register', { token, email, display_name: name, password })
+        goToDashboard(preview!.organisation_id)
+      })
+      return
+    }
+    void run(async () => {
       await post('/auth/login', { email, password })
       const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
       goToDashboard(joined.organisation_id)
     })
   }
 
-  async function signOut() {
-    await fetch(`${API}/auth/logout`, { method: 'POST' }).catch(() => undefined)
-    setUser(null)
-    setError(null)
-    setMode('signin')
-  }
-
-  if (loading) return <main className="auth-screen"><div className="loading">Checking invitation…</div></main>
-
-  if (fatal || !preview) {
-    return <main className="auth-screen"><div className="auth-card"><Logo size={30} className="auth-logo flex w-max"/><h1>Invitation unavailable</h1><div className="form-error invite-problem"><AlertTriangle size={14}/> {fatal?.message}</div><a className="text-link" href="/">Go to ShadowLens</a></div></main>
-  }
-
-  const expires = new Date(preview.expires_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
-  const intro = <><Logo size={30} className="auth-logo flex w-max"/><h1>Join {preview.organisation_name}</h1><p>{preview.invited_by ? `${preview.invited_by} invited you` : 'You have been invited'} to join <strong>{preview.organisation_name}</strong> as <strong>{preview.role}</strong>. {ROLE_TEXT[preview.role]}</p><p className="invite-meta">Link valid until {expires}{preview.email ? ` · for ${preview.email}` : ''}</p></>
-  const errorBox = error && <div className="form-error invite-problem"><AlertTriangle size={13}/> {error.message}{error.reason === 'account_exists' && <> <button type="button" className="inline-link" onClick={() => { setMode('signin'); setError(null) }}>Sign in instead</button></>}</div>
-
-  if (user) {
-    return <main className="auth-screen"><div className="auth-card">{intro}<p className="invite-meta">Signed in as <strong>{user.email}</strong>. <button type="button" className="inline-link" onClick={signOut}>Use another account</button></p>{errorBox}<button type="button" className="primary-button auth-submit" onClick={accept} disabled={busy}><UserPlus size={15}/>{busy ? 'Joining…' : `Join ${preview.organisation_name}`}</button></div></main>
-  }
-
-  return <main className="auth-screen"><form className="auth-card" onSubmit={mode === 'register' ? register : signInAndAccept}>
-    {intro}
-    <div className="invite-tabs" role="tablist">
-      <button type="button" role="tab" aria-selected={mode === 'register'} className={mode === 'register' ? 'active' : ''} onClick={() => { setMode('register'); setError(null) }}>Create an account</button>
-      <button type="button" role="tab" aria-selected={mode === 'signin'} className={mode === 'signin' ? 'active' : ''} onClick={() => { setMode('signin'); setError(null) }}>I have an account</button>
-    </div>
-    {mode === 'register' && <label className="auth-field"><span>Your name</span><input autoComplete="name" required maxLength={100} value={name} onChange={e => setName(e.target.value)}/></label>}
-    <label className="auth-field"><span>Email</span><input type="email" autoComplete={mode === 'register' ? 'email' : 'username'} required value={email} readOnly={!!preview.email} onChange={e => setEmail(e.target.value)}/></label>
-    <label className="auth-field"><span>Password</span><input type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} required minLength={mode === 'register' ? 10 : undefined} value={password} onChange={e => setPassword(e.target.value)}/></label>
-    {mode === 'register' && <label className="auth-field"><span>Confirm password</span><input type="password" autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)}/><small className="field-hint">At least 10 characters.</small></label>}
-    {errorBox}
-    <button className="primary-button auth-submit" disabled={busy}>{mode === 'register' ? <><UserPlus size={15}/>{busy ? 'Creating account…' : 'Create account and join'}</> : <><LogIn size={15}/>{busy ? 'Signing in…' : 'Sign in and join'}</>}</button>
-  </form></main>
+  return (
+    <AuthFrame title={`Join ${organisation}`} lead={lead}>
+      <form onSubmit={submit} className="grid gap-4" aria-label={registering ? 'Create an account and join' : 'Sign in and join'}>
+        <h2 className="text-[17px] font-bold text-ink">{registering ? 'Create your account' : 'Sign in to your account'}</h2>
+        {registering && <Field ref={firstField} id="invite-name" label="Your name" autoComplete="name" required maxLength={100} value={name} onChange={e => setName(e.target.value)}/>}
+        <Field
+          ref={registering ? undefined : firstField}
+          id="invite-email"
+          label="Email"
+          type="email"
+          autoComplete={registering ? 'email' : 'username'}
+          required
+          readOnly={restricted}
+          hint={restricted ? 'This invitation only works for this email.' : undefined}
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+        />
+        <Field
+          id="invite-password"
+          label="Password"
+          type="password"
+          autoComplete={registering ? 'new-password' : 'current-password'}
+          required
+          hint={registering ? `At least ${MIN_PASSWORD} characters.` : undefined}
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+        />
+        {registering && <Field id="invite-confirm" label="Confirm password" type="password" autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)}/>}
+        <FormError>
+          {error && <>
+            {error.message}
+            {error.reason === 'account_exists' && registering && <> <button type="button" onClick={() => switchTo('signin')} className={TEXT_BUTTON}>Sign in instead</button></>}
+          </>}
+        </FormError>
+        <Button type="submit" disabled={busy} className="h-10 w-full">
+          {registering ? (busy ? 'Creating your account…' : 'Create account and join') : (busy ? 'Signing in…' : 'Sign in and join')}
+        </Button>
+      </form>
+      <p className="text-[15px] text-muted-ink">
+        {registering
+          ? <>Already have a ShadowLens account? <button type="button" onClick={() => switchTo('signin')} className={TEXT_BUTTON}>Sign in instead</button></>
+          : <>New to ShadowLens? <button type="button" onClick={() => switchTo('register')} className={TEXT_BUTTON}>Create an account</button></>}
+      </p>
+    </AuthFrame>
+  )
 }
