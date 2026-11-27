@@ -105,7 +105,7 @@ function UploadPage() {
 
   if (!activeOrganisation) {
     return (
-      <div className="mx-auto grid max-w-[1040px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+      <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1040px)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
         <PageHeader title="Upload transcripts"/>
         <EmptyState
           title="You're not in an organisation yet"
@@ -127,7 +127,7 @@ function UploadPage() {
     : ['TXT or JSON conversations']).map(part => part.replaceAll(' ', '\u00a0')).join(' · ')
 
   return (
-    <div className="mx-auto grid max-w-[1040px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+    <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1040px)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
       <PageHeader
         title="Upload transcripts"
         description={<>Transcripts go into <strong className="font-bold text-ink">{organisation}</strong>. To use another organisation, switch it in the sidebar first.</>}

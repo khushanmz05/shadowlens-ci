@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 // cell's label carries its meaning in words; colour only repeats it.
 
 const FILL: Record<DayStatus, string> = {
-  flagged: 'bg-flagged text-white',
+  flagged: 'bg-flagged text-on-dark',
   needs_review: 'bg-review text-ink',
   cleared: 'bg-cleared-bg text-cleared-ink',
   unassessed: 'border border-hairline bg-ground text-muted-ink',

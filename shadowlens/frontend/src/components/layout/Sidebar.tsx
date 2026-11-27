@@ -22,7 +22,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const attention = useNeedsAttentionCount()
   return (
     <div className="flex h-full flex-col gap-6 bg-shell px-3.5 py-5 text-shell-ink">
-      <Logo className="px-2 text-lg text-white"/>
+      <Logo className="px-2 text-lg text-on-dark"/>
       <OrganisationMenu onNavigate={onNavigate}/>
       <nav aria-label="Main" className="grid gap-0.5">
         {NAV.map(({ to, label, icon: Icon, end, badge }) => (
@@ -32,14 +32,14 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             end={end}
             onClick={onNavigate}
             className={({ isActive }) => cn(
-              'flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-shell',
-              isActive ? 'bg-white font-bold text-shell' : 'text-shell-ink hover:bg-shell-hover hover:text-white',
+              'flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-on-dark focus-visible:ring-offset-2 focus-visible:ring-offset-shell',
+              isActive ? 'bg-on-dark font-bold text-shell' : 'text-shell-ink hover:bg-shell-hover hover:text-on-dark',
             )}
           >
             <Icon aria-hidden="true" size={18} strokeWidth={1.75} className="shrink-0"/>
             <span className="flex-1">{label}</span>
             {badge && attention != null && attention > 0 && (
-              <span className="rounded-full bg-flagged px-2 text-xs leading-5 font-bold text-white tabular-nums">
+              <span className="rounded-full bg-shell-ink px-2 text-xs leading-5 font-bold text-shell tabular-nums">
                 {attention}<span className="sr-only"> need attention</span>
               </span>
             )}

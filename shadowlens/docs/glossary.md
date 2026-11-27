@@ -34,7 +34,7 @@ Every transcript gets one awareness level, from its worst hazard. Each hazard us
 **Cleared**
 : Every hazard is below 0.15. Shown in green.
 
-Red, amber and green mean a level (or the matching verdict) and nothing else, anywhere in the dashboard.
+Red, amber and green mean a level (or the matching verdict) and nothing else, anywhere in the dashboard. The one exception: dark red text also marks an error message or a button that deletes something.
 
 ## What people decide
 
@@ -44,6 +44,12 @@ Red, amber and green mean a level (or the matching verdict) and nothing else, an
   - *False alarm*: it did not.
   
   A verdict can be changed later; the transcript keeps its verdict history.
+
+**No verdict**
+: A transcript no admin has given a verdict on yet. *Awaiting a verdict* is the same state for a transcript that is Flagged or Needs review, the ones that need one.
+
+**Received**
+: When a transcript was uploaded into ShadowLens. The person who uploaded it is shown as *uploaded by*.
 
 **Incident**
 : A transcript with a *Confirmed incident* verdict, and only that. A flagged transcript is not an incident until an admin confirms it. The Incidents page lists confirmed incidents.

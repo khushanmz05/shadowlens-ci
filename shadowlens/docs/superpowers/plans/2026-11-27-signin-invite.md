@@ -58,6 +58,23 @@ This is the last #67 PR.
   - An expired session replaces the newcomer line with "Your session ended…", which stays after a typo.
 - **Joining** ends with a "You joined {organisation} as a manager." toast. The tab title names each signed-out state.
 
+## Amendments after the final reviews
+- **Code review:**
+  - A join refused after signing in (already a member, or the link used, expired or revoked meanwhile) now keeps the session. It then takes a member straight in, or shows the "can't be used" page.
+  - A read-only email is never marked or focused.
+  - Server password errors focus the password.
+  - A stale "You joined" message is cleared on sign-in.
+  - Selects get the pointer cursor that `App.css` used to give every button.
+- **Finish review (whole app):**
+  - The sidebar count badge is neutral, because it mixes flagged and needs review. Red text for errors and deleting is the one documented exception (spec §5, glossary).
+  - The empty verdict is "No verdict" everywhere, and the upload date is "Received". Both are in the glossary.
+  - On Needs attention, the file name is the row's link, so it is reachable at 390 px.
+  - Reports drops its four count cards for an "All hazards" totals row.
+  - White and the chart shadow come from tokens (`on-dark`, `ink`).
+  - Upload and Organisation start at the same left edge as every page.
+  - The trends chart names its axis.
+  - Revoke looks like Remove.
+
 ## Review focus
 - Sign-in, sign-out, session expiry and the invitation flows (new account, existing account, signed in, wrong email, expired or revoked link, account already exists) all still work.
 - No visual regressions on the other pages when `App.css` goes.

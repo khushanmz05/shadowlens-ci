@@ -20,8 +20,8 @@ export function OrganisationMenu({ onNavigate }: { onNavigate?: () => void }) {
   if (!activeOrganisation) {
     return (
       <div className="rounded-lg bg-shell-hover px-3 py-2.5 text-sm">
-        <p className="font-bold text-white">No organisation</p>
-        <NavLink to="/organisations/new" onClick={onNavigate} className="mt-1 inline-flex items-center gap-1.5 text-shell-ink underline underline-offset-4 hover:text-white">
+        <p className="font-bold text-on-dark">No organisation</p>
+        <NavLink to="/organisations/new" onClick={onNavigate} className="mt-1 inline-flex items-center gap-1.5 text-shell-ink underline underline-offset-4 hover:text-on-dark">
           <Plus aria-hidden="true" size={14}/>New organisation
         </NavLink>
       </div>
@@ -43,10 +43,10 @@ export function OrganisationMenu({ onNavigate }: { onNavigate?: () => void }) {
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={`Organisation: ${activeOrganisation.organisation_name}. Change organisation`}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-shell-hover px-3 py-2.5 text-left text-sm outline-none hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-shell"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-shell-hover px-3 py-2.5 text-left text-sm outline-none hover:bg-on-dark/10 focus-visible:ring-2 focus-visible:ring-on-dark focus-visible:ring-offset-2 focus-visible:ring-offset-shell"
       >
         <span className="min-w-0">
-          <span className="block truncate font-bold text-white">{activeOrganisation.organisation_name}</span>
+          <span className="block truncate font-bold text-on-dark">{activeOrganisation.organisation_name}</span>
           <span className="block text-xs text-shell-ink">{ROLE[activeOrganisation.role]}</span>
         </span>
         <ChevronsUpDown aria-hidden="true" size={16} className="shrink-0 text-shell-ink"/>

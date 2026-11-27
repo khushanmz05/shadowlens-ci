@@ -7,7 +7,7 @@ import { parseServerTime } from '@/lib/time'
 export type VerdictSummary = { verdict: 'confirmed' | 'false_alarm'; decided_by_name?: string | null; decided_at?: string }
 
 export function VerdictBadge({ verdict, className }: { verdict: VerdictSummary | null | undefined; className?: string }) {
-  if (!verdict) return <Badge variant="neutral" className={className}>Not reviewed</Badge>
+  if (!verdict) return <Badge variant="neutral" className={className}>No verdict</Badge>
   const day = parseServerTime(verdict.decided_at)?.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) ?? null
   const title = [verdict.decided_by_name || 'a former member', day].filter(Boolean).join(' · ')
   return verdict.verdict === 'confirmed'

@@ -23,6 +23,8 @@
   --color-hairline: #dfe5e9;
   /* The edge of a field (inputs, selects): 3:1 against surface and ground (WCAG 1.4.11). */
   --color-field-edge: #7f8e9a;
+  /* Text and marks on the dark shell and on solid level colours. */
+  --color-on-dark: #ffffff;
   --color-focus: #2f6fa3;
 
   /* Levels: the strong colour (dots, strip), a tinted background, and text on it */
