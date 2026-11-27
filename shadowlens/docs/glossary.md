@@ -8,7 +8,7 @@ The words ShadowLens uses in the dashboard, the reports and these docs, and what
 : What the classifier says about a transcript. It is an estimate, never a fact: the dashboard always presents it as a prediction, and only an admin's verdict decides what really happened.
 
 **Finding**
-: One thing the classifier found in a transcript: a hazard with its probability, or the usage quality. Findings are what managers see; they never include the conversation text. Findings and verdicts are kept when the retention purge deletes the conversation text; only verdict notes are cleared, since a note can quote the conversation.
+: One thing the classifier found in a transcript: a hazard with its probability, or the usage quality. Findings are what managers see; they never include the conversation text. When the retention purge deletes the conversation text, findings and verdicts stay (only verdict notes are cleared, since a note can quote the conversation) until the record's own retention period ends and the whole record is deleted.
 
 **Hazard**
 : A kind of risk the classifier looks for. There are two:

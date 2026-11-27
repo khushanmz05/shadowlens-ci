@@ -24,12 +24,17 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return payload
 }
 
-/** Into the dashboard, in the organisation just joined; it greets you with a toast. */
-function goToDashboard(organisationId: number, preview: Preview) {
+const joinedMessage = (preview: Preview) => `You joined ${preview.organisation_name} as ${preview.role === 'admin' ? 'an admin' : 'a manager'}.`
+
+/** Into the dashboard, in the organisation just joined; it greets you with `message` as a toast. */
+function goToDashboard(organisationId: number, message: string) {
   rememberOrganisation(organisationId)
-  rememberJoined(`You joined ${preview.organisation_name} as ${preview.role === 'admin' ? 'an admin' : 'a manager'}.`)
+  rememberJoined(message)
   window.location.replace('/')
 }
+
+/** Reasons the link itself can no longer be used: show the "can't be used" page instead of a form error. */
+const UNUSABLE = new Set(['invalid', 'expired', 'revoked', 'used'])
 
 /** Opening another invitation link in this tab only changes the fragment: start again from the new token. */
 export default function InvitePage() {
@@ -73,21 +78,38 @@ function Invitation({ token }: { token: string }) {
 
   // The submit button stays focusable while busy (aria-disabled), so a failure
   // leaves keyboard focus where it was; a second press is ignored here.
-  async function run(action: () => Promise<void>, onError?: () => void) {
+  async function run(action: () => Promise<void>, onError?: (problem: Problem) => void) {
     if (busy) return
     setBusy(true)
     setError(null)
-    try { await action() } catch (err) { setError(asProblem(err)); setBusy(false); onError?.() }
+    try {
+      await action()
+    } catch (err) {
+      const problem = asProblem(err)
+      // Someone else used the link, or it expired or was revoked, after the page loaded.
+      if (UNUSABLE.has(problem.reason)) { setFatal(problem); return }
+      // Already in: nothing to join, so go in.
+      if (problem.reason === 'already_member' && preview) { goToDashboard(preview.organisation_id, `You are already a member of ${preview.organisation_name}.`); return }
+      setError(problem)
+      setBusy(false)
+      onError?.(problem)
+    }
+  }
+  /** Accept the invitation as the signed-in user, then go to the dashboard. */
+  async function acceptAndGo() {
+    const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
+    goToDashboard(joined.organisation_id, joinedMessage(preview!))
   }
   const focusField = (field: React.RefObject<HTMLInputElement | null>) => requestAnimationFrame(() => { field.current?.focus(); field.current?.select() })
 
   // Switching between "create an account" and "sign in" keeps the email and
-  // puts focus on the first field of the new form.
+  // puts focus on the first field you can type in (not a read-only email).
   function switchTo(next: 'register' | 'signin') {
     setMode(next)
     setError(null)
     setConfirm('')
-    requestAnimationFrame(() => firstField.current?.focus())
+    const skipEmail = next === 'signin' && !!preview?.email
+    requestAnimationFrame(() => (skipEmail ? passwordField : firstField).current?.focus())
   }
 
   if (loading) return <AuthWaiting label="Checking your invitation…"/>
@@ -113,10 +135,7 @@ function Invitation({ token }: { token: string }) {
   )
 
   if (user) {
-    const accept = () => run(async () => {
-      const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
-      goToDashboard(joined.organisation_id, preview)
-    })
+    const accept = () => run(acceptAndGo)
     const switchAccount = async (next: 'register' | 'signin') => {
       await fetch(`${API}/auth/logout`, { method: 'POST' }).catch(() => undefined)
       setUser(null)
@@ -146,8 +165,9 @@ function Invitation({ token }: { token: string }) {
   const registering = mode === 'register'
   // Which fields the current error is about (marked invalid and linked to the error box).
   const reason = error?.reason
-  const badEmail = reason === 'account_exists' || reason === 'email_mismatch' || reason === 'login'
-  const badPassword = reason === 'password_short' || reason === 'login'
+  // A read-only email is never "the field to fix".
+  const badEmail = !restricted && (reason === 'account_exists' || reason === 'email_mismatch' || reason === 'login')
+  const badPassword = reason === 'password_short' || reason === 'password_server' || reason === 'login'
   const badConfirm = reason === 'password_mismatch'
 
   function submit(event: React.FormEvent) {
@@ -162,17 +182,20 @@ function Invitation({ token }: { token: string }) {
         return
       }
       void run(async () => {
+        // The server's own password rules (strength) point at the password field.
         await post('/invitations/register', { token, email, display_name: name, password })
-        goToDashboard(preview!.organisation_id, preview!)
-      })
+          .catch(err => { const p = asProblem(err); throw p.reason === 'error' && /password/i.test(p.message) ? { ...p, reason: 'password_server' } : p })
+        goToDashboard(preview!.organisation_id, joinedMessage(preview!))
+      }, problem => { if (problem.reason === 'password_server') focusField(passwordField) })
       return
     }
     void run(async () => {
       // A failed sign-in is about the email or password; a failed accept keeps the server's reason.
-      await post('/auth/login', { email, password }).catch(err => { const p = asProblem(err); throw p.reason === 'error' ? { ...p, reason: 'login' } : p })
-      const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
-      goToDashboard(joined.organisation_id, preview!)
-    }, () => focusField(passwordField))
+      const signedIn = await post<User>('/auth/login', { email, password }).catch(err => { const p = asProblem(err); throw p.reason === 'error' ? { ...p, reason: 'login' } : p })
+      // Signed in now: if joining fails, the page shows the signed-in view and a retry does not sign in again.
+      setUser(signedIn)
+      await acceptAndGo()
+    }, problem => { if (problem.reason === 'login') focusField(passwordField) })
   }
 
   return (

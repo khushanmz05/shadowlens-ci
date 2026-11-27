@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AuthFrame, Field, FormError } from '@/components/auth/AuthFrame'
 import { Button } from '@/components/ui/button'
 import type { User } from '@/auth'
 import { sentence } from '@/lib/invite'
+import { takeJoined } from '@/lib/joined'
 
 // Sign-in (issues #54, #67). The session lives in an HTTP-only cookie set by
 // the backend; this page only sends the email and password once.
@@ -17,6 +18,8 @@ export default function SignInPage({ expired, onSignedIn }: Props) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const passwordField = useRef<HTMLInputElement>(null)
+  // A "You joined" message meant for the dashboard is stale if we landed here instead.
+  useEffect(() => { takeJoined() }, [])
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
