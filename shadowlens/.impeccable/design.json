@@ -1,0 +1,646 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T00:00:00Z",
+  "title": "Design System: ShadowLens",
+  "extensions": {
+    "colorMeta": {
+      "shell": {
+        "role": "primary",
+        "displayName": "Warning-map Slate",
+        "canonical": "#12324a",
+        "tonalRamp": [
+          "#162936",
+          "#22445e",
+          "#2a6088",
+          "#307cb5",
+          "#61a1d1",
+          "#a1c4dd",
+          "#d0e0eb",
+          "#eef3f7"
+        ]
+      },
+      "shell-hover": {
+        "role": "primary",
+        "displayName": "Deep Slate Hover",
+        "canonical": "#1b4462",
+        "tonalRamp": [
+          "#172935",
+          "#24445c",
+          "#2d6085",
+          "#357cb1",
+          "#64a1ce",
+          "#a3c4db",
+          "#d1e0ea",
+          "#eef3f7"
+        ]
+      },
+      "shell-ink": {
+        "role": "primary",
+        "displayName": "Slate Mist",
+        "canonical": "#d9e6ef",
+        "tonalRamp": [
+          "#1c2831",
+          "#2c4354",
+          "#3a5f79",
+          "#467b9f",
+          "#73a0bf",
+          "#abc3d3",
+          "#d5dfe7",
+          "#eff3f5"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Cool Ground",
+        "canonical": "#f4f6f7",
+        "tonalRamp": [
+          "#22282a",
+          "#384248",
+          "#4d5d65",
+          "#617984",
+          "#8a9ea8",
+          "#b7c2c7",
+          "#dadfe1",
+          "#f1f3f3"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#999999",
+          "#bfbfbf",
+          "#dedede",
+          "#f2f2f2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#14212b",
+        "tonalRamp": [
+          "#1d2730",
+          "#2e4252",
+          "#3d5d75",
+          "#4b789b",
+          "#779dbb",
+          "#adc2d1",
+          "#d6dfe6",
+          "#eff3f5"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#566673",
+        "tonalRamp": [
+          "#22272a",
+          "#394047",
+          "#4e5a64",
+          "#637483",
+          "#8c9aa6",
+          "#b8c0c6",
+          "#dbdee1",
+          "#f1f2f3"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#dfe5e9",
+        "tonalRamp": [
+          "#21272b",
+          "#374249",
+          "#4b5c68",
+          "#5e7787",
+          "#889caa",
+          "#b6c1c8",
+          "#dadfe2",
+          "#f1f3f4"
+        ]
+      },
+      "field-edge": {
+        "role": "neutral",
+        "displayName": "Field Edge",
+        "canonical": "#7f8e9a",
+        "tonalRamp": [
+          "#232729",
+          "#3a4046",
+          "#505a62",
+          "#667480",
+          "#8e9aa4",
+          "#b9c0c5",
+          "#dbdee0",
+          "#f1f2f3"
+        ]
+      },
+      "on-dark": {
+        "role": "neutral",
+        "displayName": "On-dark White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#404040",
+          "#595959",
+          "#737373",
+          "#999999",
+          "#bfbfbf",
+          "#dedede",
+          "#f2f2f2"
+        ]
+      },
+      "focus": {
+        "role": "neutral",
+        "displayName": "Focus Blue",
+        "canonical": "#2f6fa3",
+        "tonalRamp": [
+          "#182835",
+          "#24435b",
+          "#2f5e84",
+          "#3679af",
+          "#669ecc",
+          "#a4c2db",
+          "#d2dfea",
+          "#eef3f6"
+        ]
+      },
+      "flagged": {
+        "role": "severity",
+        "displayName": "Flagged Red",
+        "canonical": "#d64040",
+        "tonalRamp": [
+          "#371515",
+          "#602020",
+          "#8b2727",
+          "#ba2c2c",
+          "#d55d5d",
+          "#df9f9f",
+          "#ecd0d0",
+          "#f7eded"
+        ]
+      },
+      "flagged-bg": {
+        "role": "severity",
+        "displayName": "Flagged Tint",
+        "canonical": "#fbe7e7",
+        "tonalRamp": [
+          "#391414",
+          "#631c1c",
+          "#902222",
+          "#c12424",
+          "#db5757",
+          "#e39c9c",
+          "#eecece",
+          "#f8eded"
+        ]
+      },
+      "flagged-ink": {
+        "role": "severity",
+        "displayName": "Flagged Ink",
+        "canonical": "#9e2323",
+        "tonalRamp": [
+          "#371616",
+          "#5f2020",
+          "#8a2828",
+          "#b92d2d",
+          "#d45e5e",
+          "#dfa0a0",
+          "#ecd0d0",
+          "#f7eded"
+        ]
+      },
+      "review": {
+        "role": "severity",
+        "displayName": "Review Amber",
+        "canonical": "#e8a317",
+        "tonalRamp": [
+          "#3c2e11",
+          "#684e17",
+          "#996f1a",
+          "#cd9119",
+          "#e5b34d",
+          "#e8cd97",
+          "#f0e4cc",
+          "#f8f4ec"
+        ]
+      },
+      "review-bg": {
+        "role": "severity",
+        "displayName": "Review Tint",
+        "canonical": "#fdf3dc",
+        "tonalRamp": [
+          "#3e2f0f",
+          "#6c5114",
+          "#9e7414",
+          "#d49911",
+          "#ecba46",
+          "#ebd193",
+          "#f2e6ca",
+          "#f9f5eb"
+        ]
+      },
+      "review-ink": {
+        "role": "severity",
+        "displayName": "Review Ink",
+        "canonical": "#7a5200",
+        "tonalRamp": [
+          "#402f0c",
+          "#71510e",
+          "#a6740c",
+          "#e09805",
+          "#f6b93c",
+          "#f1d08e",
+          "#f4e5c8",
+          "#faf5eb"
+        ]
+      },
+      "cleared": {
+        "role": "severity",
+        "displayName": "Cleared Green",
+        "canonical": "#2e8b57",
+        "tonalRamp": [
+          "#193325",
+          "#27593d",
+          "#328055",
+          "#3caa6c",
+          "#6ac893",
+          "#a6d8bc",
+          "#d3e9dd",
+          "#eef6f2"
+        ]
+      },
+      "cleared-bg": {
+        "role": "severity",
+        "displayName": "Cleared Tint",
+        "canonical": "#e6f3ec",
+        "tonalRamp": [
+          "#1d2f26",
+          "#2e513e",
+          "#3e7457",
+          "#4c9970",
+          "#78ba96",
+          "#aed1be",
+          "#d6e6dd",
+          "#f0f5f2"
+        ]
+      },
+      "cleared-ink": {
+        "role": "severity",
+        "displayName": "Cleared Ink",
+        "canonical": "#1f6b41",
+        "tonalRamp": [
+          "#183525",
+          "#255b3d",
+          "#2f8455",
+          "#36af6c",
+          "#66cc94",
+          "#a4dabc",
+          "#d2eadd",
+          "#eef6f2"
+        ]
+      },
+      "quality-poor": {
+        "role": "data",
+        "displayName": "Quality Poor",
+        "canonical": "#7499b8",
+        "tonalRamp": [
+          "#7499b8",
+          "#55809f",
+          "#3b6787",
+          "#264e6b",
+          "#12324a"
+        ]
+      },
+      "quality-weak": {
+        "role": "data",
+        "displayName": "Quality Weak",
+        "canonical": "#55809f",
+        "tonalRamp": [
+          "#7499b8",
+          "#55809f",
+          "#3b6787",
+          "#264e6b",
+          "#12324a"
+        ]
+      },
+      "quality-adequate": {
+        "role": "data",
+        "displayName": "Quality Adequate",
+        "canonical": "#3b6787",
+        "tonalRamp": [
+          "#7499b8",
+          "#55809f",
+          "#3b6787",
+          "#264e6b",
+          "#12324a"
+        ]
+      },
+      "quality-good": {
+        "role": "data",
+        "displayName": "Quality Good",
+        "canonical": "#264e6b",
+        "tonalRamp": [
+          "#7499b8",
+          "#55809f",
+          "#3b6787",
+          "#264e6b",
+          "#12324a"
+        ]
+      },
+      "quality-excellent": {
+        "role": "data",
+        "displayName": "Quality Excellent",
+        "canonical": "#12324a",
+        "tonalRamp": [
+          "#7499b8",
+          "#55809f",
+          "#3b6787",
+          "#264e6b",
+          "#12324a"
+        ]
+      },
+      "quality-missing": {
+        "role": "data",
+        "displayName": "No Quality Label",
+        "canonical": "#7a8894",
+        "tonalRamp": [
+          "#232629",
+          "#3a4045",
+          "#515a62",
+          "#67747f",
+          "#8f9aa3",
+          "#bac0c5",
+          "#dbdee0",
+          "#f1f2f3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page title in the page header."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Signed-out card title (Sign in, Invite)."
+      },
+      "count": {
+        "displayName": "Count",
+        "purpose": "The number in a count tile, tabular."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings."
+      },
+      "title-sm": {
+        "displayName": "Title small",
+        "purpose": "Card headings, strip title, empty and error state titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Base text, table cells, page descriptions, nav items."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Buttons (bold), field labels, card descriptions, error boxes."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Table headers (bold, muted), uploader lines, legends, hints."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Badges, strip day numbers, chart axes. The 12px floor."
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover",
+        "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1), 0 0 0 1px color-mix(in srgb, #14212b 10%, transparent)",
+        "purpose": "Select lists and dropdown menus (Tailwind shadow-md plus an ink ring at 10%)."
+      },
+      {
+        "name": "dialog",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1), 0 0 0 1px color-mix(in srgb, #14212b 10%, transparent)",
+        "purpose": "Confirmation dialogs (Tailwind shadow-lg plus an ink ring at 10%)."
+      },
+      {
+        "name": "chart-tooltip",
+        "value": "0 6px 20px -8px color-mix(in srgb, var(--color-ink) 35%, transparent)",
+        "purpose": "The quality chart's hover card."
+      }
+    ],
+    "motion": [
+      {
+        "name": "strip-in",
+        "value": "420ms cubic-bezier(0.16, 1, 0.3, 1) backwards; from opacity 0, translateY(6px); 18ms stagger per cell",
+        "purpose": "The one orchestrated moment: awareness-strip cells reveal left to right on first render, motion-safe only."
+      },
+      {
+        "name": "state-transition",
+        "value": "transition-colors (Tailwind default 150ms)",
+        "purpose": "Hover and focus colour changes on buttons, fields, rows, the drop zone."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ],
+    "focus": {
+      "ring": "2px solid #2f6fa3, offset 2px",
+      "onShell": "2px #ffffff ring offset over #12324a"
+    },
+    "layout": {
+      "pageMaxWidth": "1240px",
+      "pagePaddingX": [
+        "16px",
+        "32px from 640px",
+        "40px from 1024px"
+      ],
+      "pagePaddingY": [
+        "24px",
+        "32px from 1024px"
+      ],
+      "sidebarWidth": "232px from 1024px",
+      "mobileBar": "56px",
+      "narrowColumns": {
+        "upload": "1040px, left-aligned",
+        "organisation": "880px, left-aligned",
+        "auth": "400px, centred"
+      },
+      "detailMargin": "300px from 1280px"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The page's one main action (Upload transcripts) and dialog confirms.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/></svg>Upload transcripts</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;font:700 14px/1 'Atkinson Hyperlegible', system-ui, sans-serif;cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s;background:var(--color-shell,#12324a);color:var(--color-on-dark,#fff);} .ds-btn-primary:hover{background:var(--color-shell-hover,#1b4462);} .ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 2px var(--color-ground,#f4f6f7),0 0 0 4px var(--color-focus,#2f6fa3);}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Everyday actions: Download PDF, Mark as false alarm, Try again, Revoke, Remove.",
+      "html": "<button class=\"ds-btn-secondary\">Download PDF</button>",
+      "css": ".ds-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;font:700 14px/1 'Atkinson Hyperlegible', system-ui, sans-serif;cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s;background:var(--color-surface,#fff);color:var(--color-ink,#14212b);border-color:var(--color-hairline,#dfe5e9);} .ds-btn-secondary:hover{background:var(--color-ground,#f4f6f7);} .ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 2px var(--color-ground,#f4f6f7),0 0 0 4px var(--color-focus,#2f6fa3);}"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Deletes something, or confirms an incident: a quiet flagged-ink outline.",
+      "html": "<button class=\"ds-btn-destructive\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 6h18\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/></svg>Delete transcript</button>",
+      "css": ".ds-btn-destructive{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;font:700 14px/1 'Atkinson Hyperlegible', system-ui, sans-serif;cursor:pointer;white-space:nowrap;transition:background-color .15s,color .15s;background:var(--color-surface,#fff);color:var(--color-flagged-ink,#9e2323);border-color:color-mix(in srgb,var(--color-flagged-ink,#9e2323) 40%,transparent);} .ds-btn-destructive:hover{background:var(--color-flagged-bg,#fbe7e7);} .ds-btn-destructive:focus-visible{outline:none;box-shadow:0 0 0 2px var(--color-ground,#f4f6f7),0 0 0 4px var(--color-focus,#2f6fa3);}"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled input with a 3:1 field edge; hint underneath.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Email</span><input class=\"ds-input\" type=\"email\" placeholder=\"name@company.eu\"><span class=\"ds-field-hint\">Use the address your invitation was sent to.</span></label>",
+      "css": ".ds-field{display:grid;gap:6px;font-family:'Atkinson Hyperlegible', system-ui, sans-serif;max-width:340px;} .ds-field-label{font:700 14px/1.4 'Atkinson Hyperlegible', system-ui, sans-serif;color:var(--color-ink,#14212b);} .ds-field-hint{font:400 13px/1.5 'Atkinson Hyperlegible', system-ui, sans-serif;color:var(--color-muted-ink,#566673);} .ds-input{height:40px;padding:4px 10px;border:1px solid var(--color-field-edge,#7f8e9a);border-radius:10px;background:var(--color-surface,#fff);color:var(--color-ink,#14212b);font:400 15px/1.5 'Atkinson Hyperlegible', system-ui, sans-serif;outline:none;transition:border-color .15s,box-shadow .15s;} .ds-input::placeholder{color:var(--color-muted-ink,#566673);} .ds-input:focus-visible{border-color:var(--color-focus,#2f6fa3);box-shadow:0 0 0 2px var(--color-focus,#2f6fa3);}"
+    },
+    {
+      "name": "Level and Verdict Badges",
+      "kind": "chip",
+      "refersTo": "badge-flagged",
+      "description": "Flagged, Needs review, Cleared with a dot; verdicts without one.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge-flagged\"><i></i>Flagged</span><span class=\"ds-badge ds-badge-review\"><i></i>Needs review</span><span class=\"ds-badge ds-badge-cleared\"><i></i>Cleared</span><span class=\"ds-badge ds-badge-flagged\">Confirmed incident</span><span class=\"ds-badge ds-badge-false\">False alarm</span><span class=\"ds-badge ds-badge-neutral\">No verdict</span></div>",
+      "css": ".ds-badges{display:flex;flex-wrap:wrap;gap:8px;} .ds-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;border:1px solid transparent;font:700 12px/1 'Atkinson Hyperlegible', system-ui, sans-serif;white-space:nowrap;} .ds-badge i{width:8px;height:8px;border-radius:50%;} .ds-badge-flagged{background:var(--color-flagged-bg,#fbe7e7);color:var(--color-flagged-ink,#9e2323);} .ds-badge-flagged i{background:var(--color-flagged,#d64040);} .ds-badge-review{background:var(--color-review-bg,#fdf3dc);color:var(--color-review-ink,#7a5200);} .ds-badge-review i{background:var(--color-review,#e8a317);} .ds-badge-cleared{background:var(--color-cleared-bg,#e6f3ec);color:var(--color-cleared-ink,#1f6b41);} .ds-badge-cleared i{background:var(--color-cleared,#2e8b57);} .ds-badge-false{background:var(--color-surface,#fff);border-color:var(--color-hairline,#dfe5e9);color:var(--color-muted-ink,#566673);} .ds-badge-neutral{background:var(--color-ground,#f4f6f7);color:var(--color-muted-ink,#566673);}"
+    },
+    {
+      "name": "Hazard Label",
+      "kind": "custom",
+      "description": "One line pictogram per hazard, always followed by its name.",
+      "html": "<span class=\"ds-hazard\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"16\" r=\"1\"/><rect x=\"3\" y=\"10\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M7 10V7a5 5 0 0 1 10 0v3\"/></svg>Privacy leak</span>",
+      "css": ".ds-hazard{display:inline-flex;align-items:center;gap:8px;font:400 15px/1.5 'Atkinson Hyperlegible', system-ui, sans-serif;color:var(--color-ink,#14212b);} .ds-hazard svg{color:var(--color-muted-ink,#566673);flex-shrink:0;}"
+    },
+    {
+      "name": "Awareness Strip",
+      "kind": "custom",
+      "description": "Signature: one cell per day coloured by the worst unresolved level; today outlined.",
+      "html": "<section class=\"ds-strip\"><div class=\"ds-strip-head\"><h2>Highest unresolved level per day</h2><p>21 Nov – 27 Nov</p></div><div class=\"ds-strip-cells\"><button class=\"ds-day ds-day-empty\">21<span>Fri</span></button><button class=\"ds-day ds-day-cleared\"><b>22 <svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></b><span>Sat</span></button><button class=\"ds-day ds-day-flagged\">23<span>Sun</span></button><button class=\"ds-day ds-day-flagged\">24<span>Mon</span></button><button class=\"ds-day ds-day-review\">25<span>Tue</span></button><button class=\"ds-day ds-day-unassessed\">26<span>Wed</span></button><button class=\"ds-day ds-day-empty ds-day-today\">27<span>Today</span></button></div></section>",
+      "css": ".ds-strip{border:1px solid var(--color-hairline,#dfe5e9);border-radius:10px;background:var(--color-surface,#fff);padding:14px 16px;font-family:'Atkinson Hyperlegible', system-ui, sans-serif;} .ds-strip-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;} .ds-strip-head h2{margin:0;font:700 16px/1.5 'Atkinson Hyperlegible', system-ui, sans-serif;color:var(--color-ink,#14212b);} .ds-strip-head p{margin:0;font:400 13px/1.5 'Atkinson Hyperlegible', system-ui, sans-serif;color:var(--color-muted-ink,#566673);font-variant-numeric:tabular-nums;} .ds-strip-cells{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:12px;} .ds-day{display:flex;flex-direction:column;justify-content:space-between;min-height:44px;padding:4px 6px;border-radius:8px;border:1px solid transparent;text-align:left;font:700 12px/1.25 'Atkinson Hyperlegible', system-ui, sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;transition:filter .15s;} .ds-day span{font-weight:400;} .ds-day:hover{filter:brightness(.95);} .ds-day:focus-visible{outline:2px solid var(--color-focus,#2f6fa3);outline-offset:2px;} .ds-day-flagged{background:var(--color-flagged,#d64040);color:var(--color-on-dark,#fff);} .ds-day-review{background:var(--color-review,#e8a317);color:var(--color-ink,#14212b);} .ds-day-cleared{background:var(--color-cleared-bg,#e6f3ec);color:var(--color-cleared-ink,#1f6b41);} .ds-day-unassessed{background:var(--color-ground,#f4f6f7);border-color:var(--color-hairline,#dfe5e9);color:var(--color-muted-ink,#566673);} .ds-day-empty{background:var(--color-surface,#fff);border:1px dashed var(--color-hairline,#dfe5e9);color:var(--color-muted-ink,#566673);} .ds-day-today{outline:2px solid var(--color-ink,#14212b);outline-offset:1px;} .ds-day b{display:flex;align-items:flex-start;justify-content:space-between;gap:4px;font-weight:700;}"
+    },
+    {
+      "name": "Count Tile",
+      "kind": "card",
+      "refersTo": "surface-card",
+      "description": "A labelled count on a flat hairline card; the dot appears only for a level.",
+      "html": "<div class=\"ds-count\"><i></i><p><strong>2</strong> flagged, awaiting a verdict</p></div>",
+      "css": ".ds-count{display:flex;align-items:center;gap:12px;max-width:360px;padding:14px 16px;border:1px solid var(--color-hairline,#dfe5e9);border-radius:10px;background:var(--color-surface,#fff);font:400 15px/1.5 'Atkinson Hyperlegible', system-ui, sans-serif;} .ds-count i{width:14px;height:14px;border-radius:50%;background:var(--color-flagged,#d64040);flex-shrink:0;} .ds-count p{margin:0;display:flex;align-items:baseline;gap:8px;color:var(--color-muted-ink,#566673);} .ds-count strong{font:700 26px/1 'Atkinson Hyperlegible', system-ui, sans-serif;color:var(--color-ink,#14212b);font-variant-numeric:tabular-nums;}"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Slate shell nav: shell-ink at rest, white fill when active, count pill on Needs attention.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item ds-active\" href=\"#\">Needs attention<span class=\"ds-pill\">3</span></a><a class=\"ds-nav-item\" href=\"#\">Transcripts</a><a class=\"ds-nav-item\" href=\"#\">Incidents</a><a class=\"ds-nav-item\" href=\"#\">Usage trends</a></nav>",
+      "css": ".ds-nav{display:grid;gap:2px;width:232px;padding:20px 14px;background:var(--color-shell,#12324a);font-family:'Atkinson Hyperlegible', system-ui, sans-serif;} .ds-nav-item{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border-radius:10px;font:400 15px/1.5 'Atkinson Hyperlegible', system-ui, sans-serif;color:var(--color-shell-ink,#d9e6ef);text-decoration:none;outline:none;} .ds-nav-item:hover{background:var(--color-shell-hover,#1b4462);color:var(--color-on-dark,#fff);} .ds-nav-item:focus-visible{box-shadow:0 0 0 2px var(--color-shell,#12324a),0 0 0 4px var(--color-on-dark,#fff);} .ds-nav-item.ds-active{background:var(--color-on-dark,#fff);color:var(--color-shell,#12324a);font-weight:700;} .ds-pill{margin-left:auto;padding:0 8px;border-radius:9999px;background:var(--color-shell-ink,#d9e6ef);color:var(--color-shell,#12324a);font:700 12px/20px 'Atkinson Hyperlegible', system-ui, sans-serif;font-variant-numeric:tabular-nums;}"
+    },
+    {
+      "name": "Error Box",
+      "kind": "custom",
+      "refersTo": "error-box",
+      "description": "The one error of a form, dialog or section; dark red text on its tint.",
+      "html": "<div class=\"ds-error\" role=\"alert\">That email and password don't match. Check them and try again.</div>",
+      "css": ".ds-error{max-width:360px;padding:10px 12px;border-radius:8px;background:var(--color-flagged-bg,#fbe7e7);color:var(--color-flagged-ink,#9e2323);font:400 14px/1.43 'Atkinson Hyperlegible', system-ui, sans-serif;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Awareness Map",
+    "overview": "ShadowLens borrows the language of European weather-warning maps: one level, one colour, one pictogram per hazard, read at a glance by anyone who has seen a Meteoalarm forecast. The world lends colour, pictograms, type and one signature element (the awareness strip). It never lends layout or controls: everything else is a standard, quiet work tool of white surfaces on a cool light ground, framed by a slate-blue shell.\n\nThe density is that of a daily check-in tool used on office monitors. Each page leads with its answer (a title, a one-line description saying what is counted and over which period, then counts or a summary) and puts details underneath in hairline-bordered surfaces and tables. One family (Atkinson Hyperlegible) at two weights carries every word; every number is tabular. Depth comes from tone and hairlines, not shadows; only floating layers (menus, dialogs, the chart tooltip) lift off the page.\n\nColour is a signal and nothing else. Red, amber and green mean an awareness level or the matching verdict, and every coloured mark is repeated in words. The single exception is dark red text (and its pale tint) for error messages and for actions that delete something.",
+    "keyCharacteristics": [
+      "Slate shell, cool light ground, white surfaces, hairline borders.",
+      "Severity colours reserved for levels and verdicts; always paired with a text label.",
+      "One typeface, regular and bold only, tabular figures everywhere numbers appear.",
+      "Flat data surfaces at 10px radius; shadows only on floating layers.",
+      "One orchestrated motion moment: the awareness strip reveals left to right.",
+      "WCAG 2.2 AA throughout, verified by `scripts/check-contrast.py`."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Red, amber and green mean a level or its verdict and nothing else, on every page. The only exception is dark red text (flagged-ink, with flagged-bg behind it) for error messages and for delete actions; never as a fill or a dot outside a level.",
+        "section": "colors"
+      },
+      {
+        "name": "The Words First Rule",
+        "body": "Colour only repeats what the words already say. Every dot, chip and strip cell carries a text label or an accessible name; pale states carry a drawn mark (a check for cleared, a question mark for not assessed) so they never differ by colour alone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Contrast Gate Rule",
+        "body": "Tokens stay as 6-digit hex in `index.css` so `scripts/check-contrast.py` can check every text and focus pair; a palette change that fails it does not ship.",
+        "section": "colors"
+      },
+      {
+        "name": "The 12px Floor Rule",
+        "body": "No text renders below 12px anywhere, including chart axes and legends.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every number (`td`, `th`, `time`, `data`, counts, percentages, dates) uses tabular figures and sits right-aligned in its column, one line per row.",
+        "section": "typography"
+      },
+      {
+        "name": "The Two Weights Rule",
+        "body": "Only 400 and 700 are loaded; no synthesised weights or styles (`font-synthesis: none`).",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Data Rule",
+        "body": "Anything that holds data sits flat on the ground with a hairline; a shadow means \"this floats and will go away\".",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** put every page inside the 1240px container with the 16 / 32 / 40px side padding, and keep narrower columns (1040px, 880px) left-aligned in it.",
+      "**Do** say what every number counts and over which period, in the label or the page description.",
+      "**Do** use the level badge, hazard label and verdict badge components for every level, hazard and verdict, so they read the same on every page.",
+      "**Do** pair every colour, dot and pictogram with words; give pale states a drawn mark.",
+      "**Do** show missing values as \"Unavailable\" (or a muted dash with an \"Unavailable\" screen-reader label), never as zero.",
+      "**Do** use the 2px focus-blue ring (white on the shell) on every interactive element, keep targets at least 24px (40px for nav and auth fields), and give wide tables a focusable, labelled scroll region.",
+      "**Do** route every irreversible action through the confirmation dialog, and report success with a neutral toast.",
+      "**Do** keep field and control edges at field-edge (3:1) and run `scripts/check-contrast.py` after any token change.",
+      "**Do** use the vocabulary of `docs/glossary.md`: prediction, finding, hazard, confidence, Flagged / Needs review / Cleared, verdict (Confirmed incident / False alarm), No verdict, awaiting a verdict, incident (confirmed only), Needs attention, received, uploaded by."
+    ],
+    "donts": [
+      "**Don't** use eyebrow or kicker labels above titles, hero banners, or hero-metric templates.",
+      "**Don't** build rows of identical stat cards; a count tile earns its place only by counting something different from its neighbours, and report totals go in a table row, not a card per number.",
+      "**Don't** use `window.confirm`, `window.prompt` or `window.alert`; use the confirmation dialog.",
+      "**Don't** set any text below 12px.",
+      "**Don't** use red, amber or green for anything but levels and verdicts; dark red text for errors and delete actions is the only exception, never as a fill or a dot.",
+      "**Don't** use a colour outside the tokens in `index.css`, gradients, glass, tinted icon tiles, or coloured side borders on cards.",
+      "**Don't** put shadows on data surfaces.",
+      "**Don't** use unicode glyphs as icons, or a pictogram without its label.",
+      "**Don't** show placeholder, \"soon\" or dead controls, invented numbers, or fake status.",
+      "**Don't** animate anything beyond the strip reveal and standard hover and focus transitions; respect `prefers-reduced-motion`.",
+      "**Don't** present a prediction as a fact: a flagged transcript is not an incident until an admin confirms it."
+    ]
+  }
+}
