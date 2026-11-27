@@ -17,7 +17,7 @@ export function RenameSection({ organisationId, name, onChanged }: { organisatio
     if (unchanged) return
     setBusy(true); setError('')
     try {
-      await sendJson(`/organisations/${organisationId}`, { method: 'PATCH', body: JSON.stringify({ name: value }) })
+      await sendJson(`/organisations/${organisationId}`, { method: 'PATCH', body: JSON.stringify({ name: value.trim() }) })
       toast(`Renamed to ${value.trim()}`)
       await onChanged()
     } catch (err) {

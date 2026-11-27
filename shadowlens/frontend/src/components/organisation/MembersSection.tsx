@@ -3,13 +3,20 @@ import { toast } from 'sonner'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { sendJson } from '@/lib/api'
-import { ROLE_LABELS, memberFacts, memberName, type Member, type OrganisationDetails, type Role, errorText } from '@/lib/organisation'
+import { ROLE_LABELS, askAdmins, errorText, memberFacts, memberName, type Member, type OrganisationDetails, type Role } from '@/lib/organisation'
 import RoleSelect from './RoleSelect'
 import { Section, SectionError } from './Section'
 
 // Members and roles (issue #67). Admins change roles with a select and remove
-// members after a confirmation; the only admin's controls are disabled and the
-// row says why. Stepping yourself down to manager asks first.
+// members after a confirmation; the only admin's role is shown as text and the
+// row says why it cannot change. Crossing the privacy line asks first: making
+// someone an admin lets them read conversations, and stepping yourself down
+// takes that away from you.
+
+// After a dialog closes on its own (no trigger), put focus back where it was.
+const focusLater = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0)
+const roleId = (member: Member) => `role-${member.user_id}`
+type RoleChange = { member: Member; role: Role }
 
 type Props = {
   details: OrganisationDetails
@@ -24,7 +31,8 @@ type Props = {
 export function MembersSection({ details, members, myId, onChanged, onLeft }: Props) {
   const isAdmin = details.permissions.manage_organisation
   const [error, setError] = useState('')
-  const [stepDown, setStepDown] = useState<Member | null>(null)
+  // A role change waiting for confirmation: promoting someone, or stepping yourself down.
+  const [pending, setPending] = useState<RoleChange | null>(null)
 
   async function setRole(member: Member, role: Role) {
     setError('')
@@ -39,7 +47,8 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
 
   function chooseRole(member: Member, role: Role) {
     if (role === member.role) return
-    if (member.user_id === myId && role === 'manager') { setStepDown(member); return }
+    const you = member.user_id === myId
+    if ((you && role === 'manager') || (!you && role === 'admin')) { setPending({ member, role }); return }
     void setRole(member, role)
   }
 
@@ -49,13 +58,18 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
     if (member.user_id === myId) { toast(`You left ${details.name}`); await onLeft(); return }
     toast(`${memberName(member)} was removed from ${details.name}`)
     await onChanged()
+    // The row and its button are gone: keep keyboard focus in the list.
+    focusLater('members-title')
   }
+
+  const stepping = pending?.member.user_id === myId
+  const pendingName = pending ? memberName(pending.member) : ''
 
   return (
     <Section
       id="members-title"
       title="Members"
-      description={isAdmin ? 'Admins manage the organisation and read conversations. Managers see findings only.' : 'Only admins can change members.'}
+      description={isAdmin ? 'Admins manage the organisation, read conversations and give verdicts. Managers see findings only.' : askAdmins(members)}
     >
       <SectionError message={error}/>
       <ul aria-labelledby="members-title" className="divide-y divide-hairline">
@@ -67,10 +81,12 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <p className="truncate font-bold text-ink">{name}{facts.you && <span className="font-normal text-muted-ink"> (you)</span>}</p>
                 {member.display_name && <p className="truncate text-sm text-muted-ink">{member.email}</p>}
-                {isAdmin && facts.onlyAdmin && <p className="text-sm text-muted-ink">The only admin. Make someone else an admin before changing this role or {facts.you ? 'leaving' : 'removing them'}.</p>}
+                {isAdmin && facts.onlyAdmin && (members.length === 1
+                  ? <p className="text-sm text-pretty text-muted-ink">You are the only member. <a href="#invitations-title" className="font-bold text-ink underline underline-offset-4">Invite an admin</a> to hand over, or <a href="#delete-title" className="font-bold text-ink underline underline-offset-4">delete the organisation</a>.</p>
+                  : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or {facts.you ? 'leaving' : 'removing them'}.</p>)}
               </div>
-              {isAdmin
-                ? <RoleSelect value={member.role} label={`Role of ${name}`} disabled={!facts.canChangeRole} onChange={role => chooseRole(member, role)}/>
+              {isAdmin && facts.canChangeRole
+                ? <RoleSelect id={roleId(member)} value={member.role} label={`Role of ${name}`} onChange={role => chooseRole(member, role)}/>
                 : <span className="text-[15px] text-ink">{ROLE_LABELS[member.role]}</span>}
               <span className="justify-self-end">
                 {isAdmin && facts.canRemove && (
@@ -82,7 +98,7 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
                     confirmLabel={facts.you ? 'Leave organisation' : 'Remove member'}
                     destructive
                     onConfirm={() => remove(member)}
-                    trigger={<Button variant="ghost" aria-label={facts.you ? `Leave ${details.name}` : `Remove ${name}`}>{facts.removeLabel}</Button>}
+                    trigger={<Button variant="secondary" aria-label={facts.you ? `Leave ${details.name}` : `Remove ${name}`}>{facts.removeLabel}</Button>}
                   />
                 )}
               </span>
@@ -91,15 +107,23 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
         })}
       </ul>
       <ConfirmDialog
-        open={stepDown != null}
-        onOpenChange={open => { if (!open) setStepDown(null) }}
-        title="Step down to manager?"
-        description="You will no longer be able to manage this organisation, give verdicts or read conversation text. Another admin can make you an admin again."
-        confirmLabel="Step down"
+        open={pending != null}
+        onOpenChange={open => {
+          if (open || !pending) return
+          const id = roleId(pending.member)
+          setPending(null)
+          focusLater(id)
+        }}
+        title={stepping ? `Step down to manager in ${details.name}?` : `Make ${pendingName} an admin?`}
+        description={stepping
+          ? 'You will no longer be able to manage this organisation, give verdicts or read conversation text. Another admin can make you an admin again.'
+          : `${pendingName} will be able to read conversation text, give verdicts and manage ${details.name}, including its members.`}
+        confirmLabel={stepping ? 'Step down' : 'Make admin'}
         onConfirm={async () => {
-          if (!stepDown) return
-          await sendJson(`/organisations/${details.id}/members/${stepDown.user_id}`, { method: 'PUT', body: JSON.stringify({ role: 'manager' }) })
-          toast('You are now a manager')
+          if (!pending) return
+          const { member, role } = pending
+          await sendJson(`/organisations/${details.id}/members/${member.user_id}`, { method: 'PUT', body: JSON.stringify({ role }) })
+          toast(stepping ? 'You are now a manager' : `${memberName(member)} is now an admin`)
           await onChanged()
         }}
       />

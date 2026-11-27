@@ -30,7 +30,7 @@ function NoOrganisation({ title }: { title: string }) {
       <EmptyState
         title="You're not in an organisation yet"
         description="Create one to start uploading transcripts, or ask an admin to invite you."
-        action={<Link to="/organisations/new" className={buttonVariants({ variant: 'secondary' })}>Create an organisation</Link>}
+        action={<Link to="/organisations/new" className={buttonVariants()}>Create an organisation</Link>}
       />
     </div>
   )

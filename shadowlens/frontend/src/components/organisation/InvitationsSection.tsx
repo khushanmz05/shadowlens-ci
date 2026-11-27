@@ -22,12 +22,17 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
   const [days, setDays] = useState('7')
   const [singleUse, setSingleUse] = useState(true)
   const [link, setLink] = useState('')
+  const [linkEmail, setLinkEmail] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState('')
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(() => {
-    sendJson<Invitation[]>(`/organisations/${organisationId}/invitations`).then(setPending).catch(err => setError(errorText(err, 'Invitations could not be loaded')))
+    sendJson<Invitation[]>(`/organisations/${organisationId}/invitations`).then(
+      list => { setPending(list); setLoadError('') },
+      err => setLoadError(errorText(err, 'Pending invitations could not be loaded')),
+    )
   }, [organisationId])
   useEffect(() => { load() }, [load])
 
@@ -40,6 +45,7 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
         body: JSON.stringify({ role, email: email.trim() || null, expires_in_days: Number(days), single_use: singleUse }),
       })
       setLink(inviteLink(window.location.origin, created.token))
+      setLinkEmail(created.email)
       setEmail('')
       load()
     } catch (err) {
@@ -66,15 +72,15 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
   }
 
   return (
-    <Section id="invitations-title" title="Invitations" description={`Create a link that lets someone join ${organisationName}.`}>
+    <Section id="invitations-title" title="Invitations" description={`Create a link that lets someone join ${organisationName}. ShadowLens does not send emails: you copy the link and send it yourself.`}>
       <form onSubmit={create} className="grid gap-4 px-4 pt-4 sm:grid-cols-[9rem_minmax(0,1fr)_9rem] sm:items-end">
         <label className="grid gap-1.5" htmlFor="invite-role">
           <span className={FIELD_LABEL}>Role</span>
           <RoleSelect id="invite-role" value={role} onChange={setRole} className="h-9 w-full bg-surface text-[15px]"/>
         </label>
         <label className="grid gap-1.5">
-          <span className={FIELD_LABEL}>Email <span className="font-normal text-muted-ink">(optional)</span></span>
-          <Input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Anyone with the link" className="h-9 text-[15px]"/>
+          <span className={FIELD_LABEL}>Only for this email <span className="font-normal text-muted-ink">(optional)</span></span>
+          <Input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="Leave empty for anyone with the link" className="h-9 text-[15px]"/>
         </label>
         <label className="grid gap-1.5" htmlFor="invite-expiry">
           <span className={FIELD_LABEL}>Expires in</span>
@@ -83,6 +89,7 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
             <SelectContent>{EXPIRY.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
           </Select>
         </label>
+        <p className="text-sm text-muted-ink sm:col-span-3">Managers see findings only. Admins also read conversations, give verdicts and manage the organisation.</p>
         <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-3">
           <label className="flex items-center gap-2 text-[15px] text-ink">
             <input type="checkbox" checked={singleUse} onChange={event => setSingleUse(event.target.checked)} className="size-4 accent-shell"/>
@@ -94,14 +101,23 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
       <SectionError message={error}/>
       {link && (
         <div className="mx-4 mt-4 grid gap-2 rounded-lg border border-hairline bg-ground p-3">
-          <p className="text-sm text-ink">Copy this link and send it to the person you are inviting. It is shown only once.</p>
+          <p className="text-sm text-ink">Copy this link and send it to the person you are inviting. It is shown only once{linkEmail ? <>, and it works only for <strong className="font-bold">{linkEmail}</strong></> : null}.</p>
           <div className="flex flex-wrap gap-2">
             <Input readOnly value={link} onFocus={event => event.target.select()} aria-label="Invitation link" className="h-9 min-w-0 flex-1 bg-surface text-[15px]"/>
             <Button type="button" variant="secondary" onClick={copy}>{copied ? <><Check aria-hidden="true"/>Copied</> : <><Copy aria-hidden="true"/>Copy link</>}</Button>
           </div>
         </div>
       )}
-      <h3 className="mt-5 border-t border-hairline px-4 pt-3 text-[15px] font-bold text-ink">Pending invitations</h3>
+      <div className="mt-5 border-t border-hairline px-4 pt-3">
+        <h3 className="text-[15px] font-bold text-ink">Pending invitations</h3>
+        <p className="text-sm text-muted-ink">A link cannot be shown again. If one was lost, revoke it and create a new one.</p>
+      </div>
+      {loadError && (
+        <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">
+          {loadError}
+          <Button type="button" variant="secondary" size="sm" onClick={load}>Try again</Button>
+        </div>
+      )}
       {pending && pending.length === 0 && <p className="px-4 pt-1 pb-4 text-sm text-muted-ink">No pending invitations.</p>}
       {pending && pending.length > 0 && (
         <ul aria-label="Pending invitations" className="divide-y divide-hairline">
@@ -126,7 +142,8 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
           })}
         </ul>
       )}
-      {!pending && <div className="pb-4"/>}
+      {!pending && !loadError && <p className="px-4 pt-1 pb-4 text-sm text-muted-ink">Loading…</p>}
+      {loadError && <div className="pb-4"/>}
     </Section>
   )
 }

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  deleteSummary, deletedMessage, headerLine, invitationLine, inviteLink, memberFacts, memberName,
+  askAdmins, deleteSummary, deletedMessage, headerLine, invitationLine, inviteLink, memberFacts, memberName,
   type Invitation, type Member, type OrganisationDetails,
 } from '../src/lib/organisation.ts'
 
@@ -45,11 +45,18 @@ test('invitationLine: use, expiry and creator', () => {
 
 test('deleteSummary and deletedMessage say what goes', () => {
   assert.equal(deleteSummary(details()), 'Permanently deletes 3 transcripts with their conversation text, findings and metrics, and removes all 4 members. Their user accounts are kept. This cannot be undone.')
-  assert.equal(deleteSummary(details({ transcript_count: 1, member_count: 1 })), 'Permanently deletes 1 transcript with its conversation text, findings and metrics, and removes the 1 member. Their user account is kept. This cannot be undone.')
+  assert.equal(deleteSummary(details({ transcript_count: 1, member_count: 1 })), 'Permanently deletes 1 transcript with its conversation text, findings and metrics, and removes you, its only member. Your user account is kept. This cannot be undone.')
+  assert.equal(deleteSummary(details({ transcript_count: 0, member_count: 1 })), 'Permanently deletes the organisation (it has no transcripts) and removes you, its only member. Your user account is kept. This cannot be undone.')
   assert.equal(deletedMessage('Acme', 0), 'Acme was deleted. It had no transcripts.')
   assert.equal(deletedMessage('Acme', 41), 'Acme was deleted, with its 41 transcripts.')
 })
 
 test('inviteLink keeps the token in the fragment', () => {
   assert.equal(inviteLink('https://app.test', 'abc'), 'https://app.test/invite#abc')
+})
+
+test('askAdmins names who a manager can ask', () => {
+  assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(2, 'manager')]), 'Only admins can change members or remove you. Ask Ana.')
+  assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(3, 'admin', 'Ben')]), 'Only admins can change members or remove you. Ask Ana or Ben.')
+  assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(3, 'admin', 'Ben'), member(4, 'admin', 'Cy')]), 'Only admins can change members or remove you. Ask Ana, Ben or Cy.')
 })

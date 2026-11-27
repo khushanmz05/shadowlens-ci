@@ -5,7 +5,8 @@ export function Section({ id, title, description, children }: { id: string; titl
   return (
     <section aria-labelledby={id} className="rounded-[10px] border border-hairline bg-surface">
       <div className="grid gap-0.5 border-b border-hairline px-4 py-3">
-        <h2 id={id} className="text-[17px] font-bold text-ink">{title}</h2>
+        {/* tabIndex -1: focus can land here when the control that had it goes away. */}
+        <h2 id={id} tabIndex={-1} className="scroll-mt-6 text-[17px] font-bold text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{title}</h2>
         {description && <p className="text-sm text-muted-ink">{description}</p>}
       </div>
       {children}

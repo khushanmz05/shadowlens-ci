@@ -31,7 +31,8 @@ export function ConfirmDialog({ title, description, confirmLabel, destructive = 
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const blocked = requireText != null && typed !== requireText
+  // Stray spaces around the typed name do not count against it.
+  const blocked = requireText != null && typed.trim() !== requireText
 
   // Every close (cancel, Escape, success) starts the next opening clean.
   function changeOpen(next: boolean) {

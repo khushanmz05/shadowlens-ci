@@ -50,10 +50,21 @@ export function invitationLine(invitation: Invitation): string {
 }
 
 export function deleteSummary(details: OrganisationDetails): string {
-  const one = details.transcript_count === 1
-  const members = details.member_count === 1 ? 'the 1 member' : `all ${details.member_count} members`
-  return `Permanently deletes ${plural(details.transcript_count, 'transcript')} with ${one ? 'its' : 'their'} conversation text, findings and metrics, and removes ${members}. `
-    + `Their user account${details.member_count === 1 ? ' is' : 's are'} kept. This cannot be undone.`
+  // Only admins see this, and they are members: a 1-member organisation is just them.
+  const removes = details.member_count === 1
+    ? 'removes you, its only member. Your user account is kept.'
+    : `removes all ${details.member_count} members. Their user accounts are kept.`
+  const deletes = details.transcript_count === 0
+    ? 'Permanently deletes the organisation (it has no transcripts) and'
+    : `Permanently deletes ${plural(details.transcript_count, 'transcript')} with ${details.transcript_count === 1 ? 'its' : 'their'} conversation text, findings and metrics, and`
+  return `${deletes} ${removes} This cannot be undone.`
+}
+
+/** For managers, who cannot change members or leave: who to ask. */
+export function askAdmins(members: Member[]): string {
+  const names = members.filter(m => m.role === 'admin').map(memberName)
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0] ?? 'an admin'
+  return `Only admins can change members or remove you. Ask ${list}.`
 }
 
 export function deletedMessage(name: string, transcripts: number): string {

@@ -110,7 +110,7 @@ function UploadPage() {
         <EmptyState
           title="You're not in an organisation yet"
           description="Transcripts belong to an organisation. Create one, or ask an admin to invite you."
-          action={<Link to="/organisations/new" className={buttonVariants({ variant: 'secondary' })}>Create an organisation</Link>}
+          action={<Link to="/organisations/new" className={buttonVariants()}>Create an organisation</Link>}
         />
       </div>
     )

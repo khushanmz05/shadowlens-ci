@@ -4,9 +4,12 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { sendJson } from '@/lib/api'
 import { deleteSummary, deletedMessage, type OrganisationDetails } from '@/lib/organisation'
+import { Section } from './Section'
 
-// Deleting an organisation (issue #67): its own danger area, and a dialog that
-// asks for the organisation's name before the button works.
+// Deleting an organisation (issue #67): a danger zone named like the one on a
+// transcript, and a dialog that asks for the organisation's name first.
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 export function DeleteSection({ details, onDeleted }: { details: OrganisationDetails; onDeleted: () => Promise<void> }) {
   async function remove() {
@@ -16,21 +19,23 @@ export function DeleteSection({ details, onDeleted }: { details: OrganisationDet
   }
 
   return (
-    <section aria-labelledby="delete-title" className="flex flex-wrap items-center justify-between gap-4 rounded-[10px] border border-hairline bg-surface p-4">
-      <div className="grid max-w-prose gap-1">
-        <h2 id="delete-title" className="text-[17px] font-bold text-ink">Delete organisation</h2>
-        <p className="text-sm text-muted-ink">{deleteSummary(details)}</p>
+    <Section id="delete-title" title="Danger zone">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4">
+        <p className="max-w-prose text-sm text-muted-ink">{deleteSummary(details)}</p>
+        <ConfirmDialog
+          title={`Delete ${details.name}?`}
+          description={<>
+            This deletes <strong className="font-bold text-ink">{plural(details.transcript_count, 'transcript')}</strong> with their conversation text, findings and metrics,
+            and removes <strong className="font-bold text-ink">{details.member_count === 1 ? 'you, its only member' : `all ${details.member_count} members`}</strong>. User accounts are kept. It cannot be undone.
+          </>}
+          confirmLabel="Delete organisation"
+          destructive
+          requireText={details.name}
+          onConfirm={remove}
+          trigger={<Button variant="destructive"><Trash2 aria-hidden="true"/>Delete organisation</Button>}
+        />
       </div>
-      <ConfirmDialog
-        title={`Delete ${details.name}?`}
-        description={deleteSummary(details)}
-        confirmLabel="Delete organisation"
-        destructive
-        requireText={details.name}
-        onConfirm={remove}
-        trigger={<Button variant="destructive"><Trash2 aria-hidden="true"/>Delete organisation</Button>}
-      />
-    </section>
+    </Section>
   )
 }
 
