@@ -7,7 +7,7 @@ export function Section({ id, title, description, children }: { id: string; titl
       <div className="grid gap-0.5 border-b border-hairline px-4 py-3">
         {/* tabIndex -1: focus can land here when the control that had it goes away. */}
         <h2 id={id} tabIndex={-1} className="scroll-mt-6 text-[17px] font-bold text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{title}</h2>
-        {description && <p className="text-sm text-muted-ink">{description}</p>}
+        {description && <p className="text-sm text-pretty text-muted-ink">{description}</p>}
       </div>
       {children}
     </section>

@@ -89,7 +89,7 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
             <SelectContent>{EXPIRY.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
           </Select>
         </label>
-        <p className="text-sm text-muted-ink sm:col-span-3">Managers see findings only. Admins also read conversations, give verdicts and manage the organisation.</p>
+        <p className="text-sm text-pretty text-muted-ink sm:col-span-3">Managers see findings only. Admins also read conversations, give verdicts and manage the organisation.</p>
         <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-3">
           <label className="flex items-center gap-2 text-[15px] text-ink">
             <input type="checkbox" checked={singleUse} onChange={event => setSingleUse(event.target.checked)} className="size-4 accent-shell"/>
