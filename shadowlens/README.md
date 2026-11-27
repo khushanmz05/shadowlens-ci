@@ -302,6 +302,9 @@ Backend tests:
 pytest
 ```
 
+`docs/glossary.md` defines the words the dashboard uses (prediction, finding,
+levels, verdict, incident, needs attention, admin, manager).
+
 See `docs/backlog.md` for the full breakdown into epics/issues, and
 `docs/architecture.md` for the system diagram. `docs/legal_consent.md` covers
 the legal and consent basis (GDPR, EU AI Act, French labour law) for reviewing
