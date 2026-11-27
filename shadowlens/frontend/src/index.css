@@ -1,12 +1,8 @@
-/* Layer order: legacy page CSS sits between Tailwind's base and utilities. */
-@layer theme, base, legacy, components, utilities;
-
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource/atkinson-hyperlegible/400.css";
 @import "@fontsource/atkinson-hyperlegible/700.css";
-@import "./App.css" layer(legacy);
 
 /*
  * Awareness-levels design tokens (issue #67). Severity colours mean a level or
