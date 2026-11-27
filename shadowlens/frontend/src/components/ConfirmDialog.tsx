@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
@@ -30,28 +30,35 @@ export function ConfirmDialog({ title, description, confirmLabel, destructive = 
   const open = openProp ?? openState
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
   const [error, setError] = useState('')
   // Stray spaces around the typed name do not count against it.
   const blocked = requireText != null && typed.trim() !== requireText
 
-  // Every close (cancel, Escape, success) starts the next opening clean.
+  // Every close (cancel, Escape, success) starts the next opening clean. While
+  // the request runs, Escape and outside clicks are ignored, so its outcome
+  // (an error, say) is never hidden.
   function changeOpen(next: boolean) {
+    if (!next && busyRef.current) return
     setOpenState(next)
     onOpenChange?.(next)
     if (!next) { setTyped(''); setError('') }
   }
 
   async function confirm() {
-    if (blocked || busy) return
+    if (blocked || busyRef.current) return
+    busyRef.current = true
     setBusy(true)
     setError('')
     try {
       await onConfirm()
+      busyRef.current = false
       changeOpen(false)
     } catch (err) {
       // Stay open and say what went wrong, e.g. "The last admin cannot leave".
       setError(err instanceof Error ? err.message : 'That did not work. Try again.')
     } finally {
+      busyRef.current = false
       setBusy(false)
     }
   }

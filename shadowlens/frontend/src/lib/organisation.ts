@@ -76,3 +76,6 @@ export const inviteLink = (origin: string, token: string) => `${origin}/invite#$
 
 /** The message of a failed request, or a fallback. */
 export const errorText = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback
+
+/** The name as the server stores it: trimmed, inner runs of spaces collapsed. */
+export const cleanName = (name: string) => name.split(/\s+/).filter(Boolean).join(' ')

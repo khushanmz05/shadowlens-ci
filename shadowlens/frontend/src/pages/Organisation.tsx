@@ -56,13 +56,22 @@ export function OrganisationPage() {
   }, [organisationId])
   useEffect(() => { void load() }, [load])
 
-  // Your own role or membership may have changed: re-read both.
+  // Your own role or membership may have changed: re-read both. The action
+  // itself already succeeded, so a failed refresh must not read as a failure
+  // (a retry would act twice): say the page may be out of date instead.
   const changed = useCallback(async () => {
-    const me = await refreshUser()
-    if (me?.memberships.some(m => m.organisation_id === organisationId)) await load()
-    else navigate('/')
+    try {
+      const me = await refreshUser()
+      if (me?.memberships.some(m => m.organisation_id === organisationId)) await load()
+      else navigate('/')
+    } catch {
+      toast('Saved, but the page could not refresh. Reload to see the latest.')
+    }
   }, [refreshUser, load, organisationId, navigate])
-  const gone = useCallback(async () => { await refreshUser(); navigate('/') }, [refreshUser, navigate])
+  const gone = useCallback(async () => {
+    try { await refreshUser() } catch { /* the next page load re-reads the user */ }
+    navigate('/')
+  }, [refreshUser, navigate])
 
   if (!activeOrganisation) return <NoOrganisation title="Organisation"/>
   if (!details) {
@@ -89,6 +98,7 @@ export function OrganisationPage() {
   return (
     <div className={PAGE}>
       <PageHeader title={details.name} description={headerLine(details)}/>
+      {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
       <MembersSection details={details} members={members} myId={user.id} onChanged={changed} onLeft={gone}/>
       {isAdmin && <InvitationsSection organisationId={details.id} organisationName={details.name}/>}
       {isAdmin && <RenameSection key={details.name} organisationId={details.id} name={details.name} onChanged={changed}/>}
@@ -110,9 +120,9 @@ export function NewOrganisationPage() {
     setError('')
     try {
       const created = await sendJson<{ id: number; name: string }>('/organisations', { method: 'POST', body: JSON.stringify({ name }) })
-      await refreshUser()
-      setActiveOrganisation(created.id)
-      toast(`${created.name ?? name.trim()} was created. You are its admin.`)
+      toast(`${created.name} was created. You are its admin.`)
+      // Created: a failed refresh must not invite a second "Create" (it would make a duplicate).
+      try { await refreshUser(); setActiveOrganisation(created.id) } catch { /* the next page load re-reads the user */ }
       navigate('/organisation')
     } catch (err) {
       setError(errorText(err, 'The organisation could not be created'))

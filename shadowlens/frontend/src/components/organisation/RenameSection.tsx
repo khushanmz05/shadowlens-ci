@@ -3,22 +3,23 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { sendJson } from '@/lib/api'
-import { errorText } from '@/lib/organisation'
+import { cleanName, errorText, type OrganisationDetails } from '@/lib/organisation'
 import { Section, SectionError } from './Section'
 
 export function RenameSection({ organisationId, name, onChanged }: { organisationId: number; name: string; onChanged: () => Promise<void> }) {
   const [value, setValue] = useState(name)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const unchanged = !value.trim() || value.trim() === name
+  // Compared the way the server stores names, so "Acme  Legal" is no change.
+  const unchanged = !cleanName(value) || cleanName(value) === name
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
     if (unchanged) return
     setBusy(true); setError('')
     try {
-      await sendJson(`/organisations/${organisationId}`, { method: 'PATCH', body: JSON.stringify({ name: value.trim() }) })
-      toast(`Renamed to ${value.trim()}`)
+      const saved = await sendJson<OrganisationDetails>(`/organisations/${organisationId}`, { method: 'PATCH', body: JSON.stringify({ name: cleanName(value) }) })
+      toast(`Renamed to ${saved.name}`)
       await onChanged()
     } catch (err) {
       setError(errorText(err, 'The organisation could not be renamed'))

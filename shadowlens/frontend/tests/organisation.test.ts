@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  askAdmins, deleteSummary, deletedMessage, headerLine, invitationLine, inviteLink, memberFacts, memberName,
+  askAdmins, cleanName, deleteSummary, deletedMessage, headerLine, invitationLine, inviteLink, memberFacts, memberName,
   type Invitation, type Member, type OrganisationDetails,
 } from '../src/lib/organisation.ts'
 
@@ -59,4 +59,15 @@ test('askAdmins names who a manager can ask', () => {
   assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(2, 'manager')]), 'Only admins can change members or remove you. Ask Ana.')
   assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(3, 'admin', 'Ben')]), 'Only admins can change members or remove you. Ask Ana or Ben.')
   assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(3, 'admin', 'Ben'), member(4, 'admin', 'Cy')]), 'Only admins can change members or remove you. Ask Ana, Ben or Cy.')
+})
+
+test('cleanName collapses spaces like the server does', () => {
+  assert.equal(cleanName('  Acme   Legal '), 'Acme Legal')
+  assert.equal(cleanName('   '), '')
+})
+
+test('askAdmins without any admin listed, and memberFacts for another admin', () => {
+  assert.equal(askAdmins([member(2, 'manager')]), 'Only admins can change members or remove you. Ask an admin.')
+  const two = [member(1, 'admin'), member(3, 'admin')]
+  assert.deepEqual(memberFacts(two[1], two, 1, true), { you: false, onlyAdmin: false, canChangeRole: true, canRemove: true, removeLabel: 'Remove' })
 })

@@ -42,6 +42,13 @@ Spec: `docs/superpowers/specs/2026-11-12-frontend-redesign-design.md` §8: "Orga
    - 390 px: member rows stack (name, then role and actions).
 9. **Clean-up.** Remove the `App.css` rules that only this page used (`org-*`, `invite-*`, `member-*`, `danger-*`, `pill.role-*`, `user-avatar` if unused, and `upload-page`, `upload-wrap`, `primary-button`, `upload-button` if nothing else uses them), each checked with grep. Deleting `App.css` itself stays in PR 8.
 
+## Amendments after the critique and the final review
+- Making someone an admin asks first (they will read conversations), like stepping yourself down. Focus returns to the role select after these dialogs, or to the Members heading when the control is gone.
+- The only admin's role is plain text. When you are the only member, the row links to Invitations and the danger zone. Managers are told which admins to ask.
+- The invitation email is labelled "Only for this email": ShadowLens sends no emails, and the new link says who it works for. A lost pending link is explained (revoke and create a new one).
+- The delete section is named "Danger zone", like on a transcript; the typed name ignores stray spaces; Escape is ignored while a confirmed request runs.
+- After a successful action, a failed refresh says the page may be out of date instead of reporting a failure. Renames are compared the way the server stores names.
+
 ## Not in scope
 - **Retention per user.** `PUT /api/users/{id}/retention` exists, but no screen has ever called it. Per-organisation retention is issue #58. Adding a retention control would be new product behaviour, not a redesign.
 - Switcher changes; the sidebar is done.

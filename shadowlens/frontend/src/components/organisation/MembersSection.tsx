@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -13,8 +13,10 @@ import { Section, SectionError } from './Section'
 // someone an admin lets them read conversations, and stepping yourself down
 // takes that away from you.
 
-// After a dialog closes on its own (no trigger), put focus back where it was.
-const focusLater = (id: string) => setTimeout(() => document.getElementById(id)?.focus(), 0)
+// After a dialog closes on its own (no trigger), put focus back where it was,
+// or on the Members heading when that control is gone (you stepped down, so
+// your role is now text).
+const focusLater = (id: string) => setTimeout(() => (document.getElementById(id) ?? document.getElementById('members-title'))?.focus(), 0)
 const roleId = (member: Member) => `role-${member.user_id}`
 type RoleChange = { member: Member; role: Role }
 
@@ -33,6 +35,9 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
   const [error, setError] = useState('')
   // A role change waiting for confirmation: promoting someone, or stepping yourself down.
   const [pending, setPending] = useState<RoleChange | null>(null)
+  // The list is out of date (someone else removed a member): reload once the
+  // dialog showing that error closes, not before, or the row and its dialog vanish.
+  const stale = useRef(false)
 
   async function setRole(member: Member, role: Role) {
     setError('')
@@ -54,7 +59,12 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
 
   async function remove(member: Member) {
     // Errors stay in the dialog (ConfirmDialog shows what the server said).
-    await sendJson(`/organisations/${details.id}/members/${member.user_id}`, { method: 'DELETE' })
+    try {
+      await sendJson(`/organisations/${details.id}/members/${member.user_id}`, { method: 'DELETE' })
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Member not found') stale.current = true
+      throw err
+    }
     if (member.user_id === myId) { toast(`You left ${details.name}`); await onLeft(); return }
     toast(`${memberName(member)} was removed from ${details.name}`)
     await onChanged()
@@ -83,7 +93,7 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
                 {member.display_name && <p className="truncate text-sm text-muted-ink">{member.email}</p>}
                 {isAdmin && facts.onlyAdmin && (members.length === 1
                   ? <p className="text-sm text-pretty text-muted-ink">You are the only member. <a href="#invitations-title" className="font-bold text-ink underline underline-offset-4">Invite an admin</a> to hand over, or <a href="#delete-title" className="font-bold text-ink underline underline-offset-4">delete the organisation</a>.</p>
-                  : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or {facts.you ? 'leaving' : 'removing them'}.</p>)}
+                  : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or leaving.</p>)}
               </div>
               {isAdmin && facts.canChangeRole
                 ? <RoleSelect id={roleId(member)} value={member.role} label={`Role of ${name}`} onChange={role => chooseRole(member, role)}/>
@@ -98,6 +108,7 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
                     confirmLabel={facts.you ? 'Leave organisation' : 'Remove member'}
                     destructive
                     onConfirm={() => remove(member)}
+                    onOpenChange={open => { if (!open && stale.current) { stale.current = false; void onChanged() } }}
                     trigger={<Button variant="secondary" aria-label={facts.you ? `Leave ${details.name}` : `Remove ${name}`}>{facts.removeLabel}</Button>}
                   />
                 )}

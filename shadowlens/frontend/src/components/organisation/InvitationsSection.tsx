@@ -56,6 +56,7 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
   }
 
   async function copy() {
+    setError('')
     try {
       await navigator.clipboard.writeText(link)
       setCopied(true)
@@ -69,6 +70,8 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
     await sendJson(`/organisations/${organisationId}/invitations/${invitation.id}`, { method: 'DELETE' })
     toast('Invitation revoked')
     load()
+    // The row and its Revoke button are gone: keep keyboard focus in the section.
+    setTimeout(() => document.getElementById('invitations-title')?.focus(), 0)
   }
 
   return (
