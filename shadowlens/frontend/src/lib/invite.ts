@@ -35,10 +35,14 @@ export function roleSentence(role: Role): string {
     : 'Managers see findings only: they do not read conversation text.'
 }
 
-export function expiryLine(preview: Preview): string {
+/** The expiry date, and who the link is for unless the page already shows that email elsewhere. */
+export function expiryLine(preview: Preview, { withEmail = true } = {}): string {
   const date = new Date(preview.expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-  return `Link valid until ${date}${preview.email ? ` · only for ${preview.email}` : ''}`
+  return `Link valid until ${date}${withEmail && preview.email ? ` · only for ${preview.email}` : ''}`
 }
+
+/** Email addresses compared the way the server does: case and surrounding spaces ignored. */
+export const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** Checked before anything is sent. Empty when the passwords are fine. */
 export function passwordProblem(password: string, confirm: string): string {
@@ -55,4 +59,10 @@ export function asProblem(err: unknown): Problem {
     return { reason: typeof reason === 'string' ? reason : 'error', message }
   }
   return { reason: 'error', message: 'Something went wrong. Try again.' }
+}
+
+/** A server message as a sentence: trimmed, ending in a full stop. */
+export function sentence(text: string): string {
+  const trimmed = text.trim()
+  return /[.!?…]$/.test(trimmed) ? trimmed : `${trimmed}.`
 }

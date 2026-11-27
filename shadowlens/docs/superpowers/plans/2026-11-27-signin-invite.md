@@ -42,6 +42,22 @@ This is the last #67 PR.
    - `impeccable-documenter` writes `DESIGN.md` (and its sidecar) from the shipped app.
    - The PR body walks through #67's acceptance criteria one by one.
 
+## Amendments after the critique
+- **Field edges, app-wide:** inputs and selects had a 1.27:1 border. A new `field-edge` token (#7f8e9a, 3.37:1 on surface, 3.11:1 on ground, checked by `check-contrast.py`) now backs `--input`. Cards keep the hairline.
+- **A restricted invitation opened while signed in with another email** no longer offers a "Join" that can only fail. It says who the link is for and offers "Sign out and continue as {email}", which opens the create-account form.
+- **Focus and errors:**
+  - Submit buttons stay focusable while busy (`aria-disabled`), so a failure leaves keyboard focus in place.
+  - Password problems and failed sign-ins move focus to the field to fix.
+  - Those fields are marked `aria-invalid` and point at the error box.
+- **Copy:**
+  - The broken-link page gives one remedy (the server's).
+  - The invitation summary is in full ink.
+  - The restricted email is said once.
+  - Server messages end with a full stop.
+  - Sign-in says how to get a forgotten password reset.
+  - An expired session replaces the newcomer line with "Your session ended…", which stays after a typo.
+- **Joining** ends with a "You joined {organisation} as a manager." toast. The tab title names each signed-out state.
+
 ## Review focus
 - Sign-in, sign-out, session expiry and the invitation flows (new account, existing account, signed in, wrong email, expired or revoked link, account already exists) all still work.
 - No visual regressions on the other pages when `App.css` goes.

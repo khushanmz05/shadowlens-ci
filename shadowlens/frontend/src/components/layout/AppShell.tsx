@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Menu } from 'lucide-react'
 import { useAuth } from '@/auth'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
+import { takeJoined } from '@/lib/joined'
 import Sidebar from './Sidebar'
 import Logo from '@/components/Logo'
 
@@ -15,6 +17,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { activeOrganisation } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
   const organisationName = activeOrganisation?.organisation_name ?? 'No organisation'
+  // Arriving from an invitation: say what just happened (the Toaster below mounts first).
+  useEffect(() => { const joined = takeJoined(); if (joined) toast(joined) }, [])
 
   return (
     <div className="min-h-screen bg-ground lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">

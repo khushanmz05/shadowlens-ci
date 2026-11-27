@@ -21,6 +21,8 @@
   --color-ink: #14212b;
   --color-muted-ink: #566673;
   --color-hairline: #dfe5e9;
+  /* The edge of a field (inputs, selects): 3:1 against surface and ground (WCAG 1.4.11). */
+  --color-field-edge: #7f8e9a;
   --color-focus: #2f6fa3;
 
   /* Levels: the strong colour (dots, strip), a tinted background, and text on it */
@@ -70,7 +72,7 @@
   --accent-foreground: var(--color-ink);
   --destructive: var(--color-flagged-ink);
   --border: var(--color-hairline);
-  --input: var(--color-hairline);
+  --input: var(--color-field-edge);
   --ring: var(--color-focus);
   --radius: 0.5rem;
 

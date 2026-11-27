@@ -29,6 +29,8 @@ PAIRS = [
     ("flagged-ink", "surface", 4.5),
     ("focus", "surface", 3.0),
     ("focus", "ground", 3.0),
+    ("field-edge", "surface", 3.0),
+    ("field-edge", "ground", 3.0),
 ]
 
 

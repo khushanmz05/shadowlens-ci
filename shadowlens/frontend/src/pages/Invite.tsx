@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { rememberOrganisation, type User } from '@/auth'
 import { AuthFrame, AuthWaiting, Field, FormError } from '@/components/auth/AuthFrame'
 import { Button } from '@/components/ui/button'
-import { MIN_PASSWORD, asProblem, expiryLine, inviteSummary, passwordProblem, roleSentence, tokenFromHash, type Preview, type Problem } from '@/lib/invite'
+import { MIN_PASSWORD, asProblem, expiryLine, inviteSummary, passwordProblem, roleSentence, sameEmail, sentence, tokenFromHash, type Preview, type Problem } from '@/lib/invite'
+import { rememberJoined } from '@/lib/joined'
 
 // Accepting an invitation link (issues #57, #67). This page works signed out,
 // so it sits outside <AuthGate>. The token is read from the URL fragment
@@ -10,21 +11,23 @@ import { MIN_PASSWORD, asProblem, expiryLine, inviteSummary, passwordProblem, ro
 // the API in request bodies only.
 
 const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
-const TEXT_BUTTON = 'cursor-pointer font-bold text-ink underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
+const TEXT_BUTTON = 'cursor-pointer py-0.5 font-bold text-ink underline decoration-muted-ink/60 underline-offset-4 hover:decoration-ink focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const payload = await response.json().catch(() => null)
   if (!response.ok) {
     const detail = payload?.detail
-    const problem: Problem = typeof detail === 'object' && detail?.message ? detail : { reason: 'error', message: typeof detail === 'string' ? detail : `Request failed (${response.status}). Try again.` }
+    const problem: Problem = typeof detail === 'object' && detail?.message ? detail : { reason: 'error', message: typeof detail === 'string' ? sentence(detail) : `Request failed (${response.status}). Try again.` }
     throw problem
   }
   return payload
 }
 
-function goToDashboard(organisationId: number) {
+/** Into the dashboard, in the organisation just joined; it greets you with a toast. */
+function goToDashboard(organisationId: number, preview: Preview) {
   rememberOrganisation(organisationId)
+  rememberJoined(`You joined ${preview.organisation_name} as ${preview.role === 'admin' ? 'an admin' : 'a manager'}.`)
   window.location.replace('/')
 }
 
@@ -54,6 +57,8 @@ function Invitation({ token }: { token: string }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const firstField = useRef<HTMLInputElement>(null)
+  const passwordField = useRef<HTMLInputElement>(null)
+  const confirmField = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!token) return
@@ -66,11 +71,15 @@ function Invitation({ token }: { token: string }) {
       .finally(() => setLoading(false))
   }, [token])
 
-  async function run(action: () => Promise<void>) {
+  // The submit button stays focusable while busy (aria-disabled), so a failure
+  // leaves keyboard focus where it was; a second press is ignored here.
+  async function run(action: () => Promise<void>, onError?: () => void) {
+    if (busy) return
     setBusy(true)
     setError(null)
-    try { await action() } catch (err) { setError(asProblem(err)); setBusy(false) }
+    try { await action() } catch (err) { setError(asProblem(err)); setBusy(false); onError?.() }
   }
+  const focusField = (field: React.RefObject<HTMLInputElement | null>) => requestAnimationFrame(() => { field.current?.focus(); field.current?.select() })
 
   // Switching between "create an account" and "sign in" keeps the email and
   // puts focus on the first field of the new form.
@@ -85,7 +94,8 @@ function Invitation({ token }: { token: string }) {
 
   if (fatal || !preview) {
     return (
-      <AuthFrame title="This invitation can't be used" lead="Ask the person who invited you for a new link.">
+      // The server's message already says what to do (copy the whole link, or ask for a new one).
+      <AuthFrame title="This invitation can't be used">
         <FormError>{fatal?.message ?? 'Something went wrong. Try again.'}</FormError>
         <p className="text-[15px] text-muted-ink">Already have an account? <a href="/" className={TEXT_BUTTON}>Go to sign in</a></p>
       </AuthFrame>
@@ -93,58 +103,82 @@ function Invitation({ token }: { token: string }) {
   }
 
   const organisation = preview.organisation_name
-  const lead = (
+  const restricted = !!preview.email
+  // What you are joining and what the role can see is the point of the page: full ink, not hint grey.
+  const lead = (withEmail: boolean) => (
     <>
-      <p>{inviteSummary(preview)} {roleSentence(preview.role)}</p>
-      <p className="mt-2 text-[13px]">{expiryLine(preview)}</p>
+      <p className="text-ink">{inviteSummary(preview)} {roleSentence(preview.role)}</p>
+      <p className="mt-2 text-sm">{expiryLine(preview, { withEmail })}</p>
     </>
   )
 
   if (user) {
     const accept = () => run(async () => {
       const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
-      goToDashboard(joined.organisation_id)
+      goToDashboard(joined.organisation_id, preview)
     })
-    const useAnother = async () => {
+    const switchAccount = async (next: 'register' | 'signin') => {
       await fetch(`${API}/auth/logout`, { method: 'POST' }).catch(() => undefined)
       setUser(null)
-      switchTo('signin')
+      switchTo(next)
+    }
+    // The link only works for another email: joining can only fail, so offer the way that works.
+    if (preview.email && !sameEmail(preview.email, user.email)) {
+      return (
+        <AuthFrame title={`Join ${organisation}`} lead={lead(false)}>
+          <p className="text-[15px] text-pretty text-ink">
+            This invitation is only for <strong className="font-bold">{preview.email}</strong>. You are signed in as <strong className="font-bold">{user.email}</strong>.
+          </p>
+          <Button type="button" onClick={() => { void switchAccount('register') }} className="h-auto min-h-10 w-full py-2 text-center whitespace-normal [overflow-wrap:anywhere]">Sign out and continue as {preview.email}</Button>
+        </AuthFrame>
+      )
     }
     return (
-      <AuthFrame title={`Join ${organisation}`} lead={lead}>
+      <AuthFrame title={`Join ${organisation}`} lead={lead(true)}>
         <p className="text-[15px] text-ink">You are signed in as <strong className="font-bold">{user.email}</strong>.</p>
         <FormError>{error?.message}</FormError>
-        <Button type="button" onClick={accept} disabled={busy} className="h-10 w-full">{busy ? 'Joining…' : `Join ${organisation}`}</Button>
-        <p className="text-[15px] text-muted-ink">Not you? <button type="button" onClick={useAnother} className={TEXT_BUTTON}>Use another account</button></p>
+        <Button type="button" onClick={accept} aria-disabled={busy || undefined} className="h-10 w-full aria-disabled:cursor-default aria-disabled:opacity-60">{busy ? 'Joining…' : `Join ${organisation}`}</Button>
+        <p className="text-[15px] text-muted-ink">Not you? <button type="button" onClick={() => { void switchAccount('signin') }} className={TEXT_BUTTON}>Use another account</button></p>
       </AuthFrame>
     )
   }
 
   const registering = mode === 'register'
-  const restricted = !!preview.email
+  // Which fields the current error is about (marked invalid and linked to the error box).
+  const reason = error?.reason
+  const badEmail = reason === 'account_exists' || reason === 'email_mismatch' || reason === 'login'
+  const badPassword = reason === 'password_short' || reason === 'login'
+  const badConfirm = reason === 'password_mismatch'
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (busy) return
     if (registering) {
       const problem = passwordProblem(password, confirm)
-      if (problem) { setError({ reason: 'password', message: problem }); return }
+      if (problem) {
+        const short = password.length < MIN_PASSWORD
+        setError({ reason: short ? 'password_short' : 'password_mismatch', message: problem })
+        focusField(short ? passwordField : confirmField)
+        return
+      }
       void run(async () => {
         await post('/invitations/register', { token, email, display_name: name, password })
-        goToDashboard(preview!.organisation_id)
+        goToDashboard(preview!.organisation_id, preview!)
       })
       return
     }
     void run(async () => {
-      await post('/auth/login', { email, password })
+      // A failed sign-in is about the email or password; a failed accept keeps the server's reason.
+      await post('/auth/login', { email, password }).catch(err => { const p = asProblem(err); throw p.reason === 'error' ? { ...p, reason: 'login' } : p })
       const joined = await post<{ organisation_id: number }>('/invitations/accept', { token })
-      goToDashboard(joined.organisation_id)
-    })
+      goToDashboard(joined.organisation_id, preview!)
+    }, () => focusField(passwordField))
   }
 
   return (
-    <AuthFrame title={`Join ${organisation}`} lead={lead}>
-      <form onSubmit={submit} className="grid gap-4" aria-label={registering ? 'Create an account and join' : 'Sign in and join'}>
-        <h2 className="text-[17px] font-bold text-ink">{registering ? 'Create your account' : 'Sign in to your account'}</h2>
+    <AuthFrame title={`Join ${organisation}`} lead={lead(!restricted)}>
+      <form onSubmit={submit} className="grid gap-4" aria-labelledby="invite-form-title">
+        <h2 id="invite-form-title" className="text-[17px] font-bold text-ink">{registering ? 'Create your account' : 'Sign in to your account'}</h2>
         {registering && <Field ref={firstField} id="invite-name" label="Your name" autoComplete="name" required maxLength={100} value={name} onChange={e => setName(e.target.value)}/>}
         <Field
           ref={registering ? undefined : firstField}
@@ -153,12 +187,15 @@ function Invitation({ token }: { token: string }) {
           type="email"
           autoComplete={registering ? 'email' : 'username'}
           required
+          invalid={badEmail}
           readOnly={restricted}
           hint={restricted ? 'This invitation only works for this email.' : undefined}
           value={email}
           onChange={e => setEmail(e.target.value)}
         />
         <Field
+          ref={passwordField}
+          invalid={badPassword}
           id="invite-password"
           label="Password"
           type="password"
@@ -168,14 +205,14 @@ function Invitation({ token }: { token: string }) {
           value={password}
           onChange={e => setPassword(e.target.value)}
         />
-        {registering && <Field id="invite-confirm" label="Confirm password" type="password" autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)}/>}
+        {registering && <Field ref={confirmField} invalid={badConfirm} id="invite-confirm" label="Confirm password" type="password" autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)}/>}
         <FormError>
           {error && <>
             {error.message}
             {error.reason === 'account_exists' && registering && <> <button type="button" onClick={() => switchTo('signin')} className={TEXT_BUTTON}>Sign in instead</button></>}
           </>}
         </FormError>
-        <Button type="submit" disabled={busy} className="h-10 w-full">
+        <Button type="submit" aria-disabled={busy || undefined} className="h-10 w-full aria-disabled:cursor-default aria-disabled:opacity-60">
           {registering ? (busy ? 'Creating your account…' : 'Create account and join') : (busy ? 'Signing in…' : 'Sign in and join')}
         </Button>
       </form>

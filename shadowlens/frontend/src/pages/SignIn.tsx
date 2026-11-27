@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AuthFrame, Field, FormError } from '@/components/auth/AuthFrame'
 import { Button } from '@/components/ui/button'
 import type { User } from '@/auth'
+import { sentence } from '@/lib/invite'
 
 // Sign-in (issues #54, #67). The session lives in an HTTP-only cookie set by
 // the backend; this page only sends the email and password once.
@@ -15,9 +16,11 @@ export default function SignInPage({ expired, onSignedIn }: Props) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const passwordField = useRef<HTMLInputElement>(null)
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -27,27 +30,34 @@ export default function SignInPage({ expired, onSignedIn }: Props) {
         body: JSON.stringify({ email, password }),
       })
       const payload = await response.json().catch(() => null)
-      if (!response.ok) throw new Error(typeof payload?.detail === 'string' ? payload.detail : `Sign-in failed (${response.status}). Try again.`)
+      if (!response.ok) throw new Error(typeof payload?.detail === 'string' ? sentence(payload.detail) : `Sign-in failed (${response.status}). Try again.`)
       setPassword('')
       onSignedIn(payload)
     } catch (err) {
       setError(err instanceof TypeError ? "Couldn't reach ShadowLens. Check your connection, then try again." : err instanceof Error ? err.message : 'Sign-in failed. Try again.')
       setBusy(false)
+      // Keep the keyboard user where the fix is: the password, selected for retyping.
+      passwordField.current?.focus()
+      passwordField.current?.select()
     }
   }
 
   return (
     <AuthFrame
       title="Sign in to ShadowLens"
-      lead="Use your ShadowLens account. New here? Ask an admin of your organisation for an invitation link."
+      // Someone whose session ended is returning, not new: tell them why they are here instead.
+      lead={expired
+        ? <p role="status" className="text-ink">Your session ended. Sign in again to continue where you were.</p>
+        : 'Use your ShadowLens account. New here? Ask an admin of your organisation for an invitation link.'}
     >
-      {expired && !error && <p role="status" className="rounded-md bg-ground px-3 py-2.5 text-sm text-ink">Your session ended. Sign in again to continue.</p>}
-      <form onSubmit={submit} className="grid gap-4">
-        <Field id="signin-email" label="Email" type="email" autoComplete="username" required autoFocus value={email} onChange={e => setEmail(e.target.value)}/>
-        <Field id="signin-password" label="Password" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)}/>
+      <form onSubmit={submit} aria-label="Sign in" className="grid gap-4">
+        <Field id="signin-email" label="Email" type="email" autoComplete="username" required autoFocus invalid={!!error} value={email} onChange={e => setEmail(e.target.value)}/>
+        <Field ref={passwordField} id="signin-password" label="Password" type="password" autoComplete="current-password" required invalid={!!error} value={password} onChange={e => setPassword(e.target.value)}/>
         <FormError>{error}</FormError>
-        <Button type="submit" disabled={busy} className="h-10 w-full">{busy ? 'Signing in…' : 'Sign in'}</Button>
+        {/* aria-disabled, not disabled: a disabled button drops keyboard focus to the page. */}
+        <Button type="submit" aria-disabled={busy || undefined} className="h-10 w-full aria-disabled:cursor-default aria-disabled:opacity-60">{busy ? 'Signing in…' : 'Sign in'}</Button>
       </form>
+      <p className="text-sm text-pretty text-muted-ink">Forgot your password? Ask the person who runs ShadowLens for your company to reset it.</p>
     </AuthFrame>
   )
 }
