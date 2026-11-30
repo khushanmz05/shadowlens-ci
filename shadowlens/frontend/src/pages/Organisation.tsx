@@ -101,8 +101,8 @@ export function OrganisationPage() {
       <PageHeader title={details.name} description={headerLine(details)}/>
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
       <MembersSection details={details} members={members} myId={user.id} onChanged={changed} onLeft={gone}/>
-      {isAdmin && <InvitationsSection organisationId={details.id} organisationName={details.name}/>}
-      {isAdmin && <ApiKeysSection organisationId={details.id} organisationName={details.name}/>}
+      {isAdmin && <InvitationsSection key={details.id} organisationId={details.id} organisationName={details.name}/>}
+      {isAdmin && <ApiKeysSection key={details.id} organisationId={details.id} organisationName={details.name}/>}
       {isAdmin && <RenameSection key={details.name} organisationId={details.id} name={details.name} onChanged={changed}/>}
       {isAdmin && <DeleteSection details={details} onDeleted={gone}/>}
     </div>

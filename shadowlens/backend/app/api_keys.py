@@ -13,7 +13,10 @@ signed-in session (the ingestion endpoint itself is #61).
 - A key may only call the routes in KEY_ROUTES. Every other route refuses it,
   so a route added later stays closed to keys until it is opened on purpose.
 - Each key is rate limited (RATE_LIMIT_PER_MINUTE, in memory per process,
-  like the login throttle).
+  like the login throttle: with several workers the limit applies per worker).
+  A bulk upload counts as one request.
+- Uploads through a key get the default retention preset (presets belong to
+  users), and their uploader is shown as "API key <name>".
 """
 import datetime
 import hashlib
@@ -44,6 +47,8 @@ KEY_ROUTES = {
     ("GET", "/api/transcripts"): READ,
     ("GET", "/api/transcripts/{transcript_id}"): READ,
 }
+
+LAST_USED_PRECISION_SECONDS = 60
 
 INVALID_KEY = "Invalid or expired API key"
 ROUTE_NOT_ALLOWED = "API keys can only upload and read transcripts"
@@ -90,13 +95,17 @@ def normalise_scopes(scopes: list[str]) -> list[str]:
 
 
 def bearer_key(authorization: str | None) -> str | None:
-    """The key from an Authorization header, '' for a malformed one, None if absent."""
-    if authorization is None:
+    """A ShadowLens key from an Authorization header, else None.
+
+    Only `Bearer sl_live_…` counts: a proxy, SSO gateway or HTTP Basic auth in
+    front of the dashboard may send its own Authorization header, and that
+    must leave cookie sign-in working.
+    """
+    scheme, _, value = (authorization or "").partition(" ")
+    value = value.strip()
+    if scheme.lower() != "bearer" or not value.startswith(KEY_PREFIX):
         return None
-    scheme, _, value = authorization.partition(" ")
-    if scheme.lower() != "bearer":
-        return ""
-    return value.strip()
+    return value
 
 
 def principal(key: dict) -> dict:
@@ -129,7 +138,8 @@ def authenticate(authorization: str | None, method: str, route_path: str | None)
         raise HTTPException(403, f"This API key does not have the {needed} scope")
 
     _check_rate_limit(found["id"])
-    db.touch_api_key(found["id"], now())
+    # At most one write a minute per key, so busy keys do not contend on SQLite.
+    db.touch_api_key(found["id"], now(), not_since=now() - datetime.timedelta(seconds=LAST_USED_PRECISION_SECONDS))
     return principal(found)
 
 

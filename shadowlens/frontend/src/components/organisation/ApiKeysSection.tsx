@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import ConfirmDialog from '@/components/ConfirmDialog'
@@ -25,6 +25,7 @@ export function ApiKeysSection({ organisationId, organisationName }: { organisat
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const keyField = useRef<HTMLInputElement>(null)
 
   const load = useCallback(() => {
     sendJson<ApiKey[]>(`/organisations/${organisationId}/api-keys`).then(
@@ -33,6 +34,8 @@ export function ApiKeysSection({ organisationId, organisationName }: { organisat
     )
   }, [organisationId])
   useEffect(() => { load() }, [load])
+  // A new key: focus (and select) it, so it is announced and ready to copy.
+  useEffect(() => { if (created) keyField.current?.focus() }, [created])
 
   const toggle = (scope: Scope, on: boolean) =>
     setScopes(current => (on ? [...current, scope] : current.filter(s => s !== scope)))
@@ -75,9 +78,13 @@ export function ApiKeysSection({ organisationId, organisationName }: { organisat
   }
 
   async function revoke(key: ApiKey) {
-    await sendJson(`/organisations/${organisationId}/api-keys/${key.id}`, { method: 'DELETE' })
+    try {
+      await sendJson(`/organisations/${organisationId}/api-keys/${key.id}`, { method: 'DELETE' })
+    } finally {
+      // Also after a failure: the key may already be revoked or expired elsewhere.
+      load()
+    }
     toast(`${key.name} was revoked`)
-    load()
     // The row and its Revoke button are gone: keep keyboard focus in the section.
     setTimeout(() => document.getElementById('api-keys-title')?.focus(), 0)
   }
@@ -114,7 +121,7 @@ export function ApiKeysSection({ organisationId, organisationName }: { organisat
         <div className="mx-4 mt-4 grid gap-2 rounded-lg border border-hairline bg-ground p-3">
           <p className="text-sm text-pretty text-ink">Copy the key for <strong className="font-bold">{created.name}</strong> now. It is shown only once and cannot be recovered later. Send it with each request as <span className="font-bold break-all">Authorization: Bearer</span> followed by the key.</p>
           <div className="flex flex-wrap gap-2">
-            <Input readOnly value={created.key} onFocus={event => event.target.select()} aria-label={`API key for ${created.name}`} className="h-9 min-w-0 flex-1 bg-surface text-[15px]"/>
+            <Input ref={keyField} readOnly value={created.key} onFocus={event => event.target.select()} aria-label={`API key for ${created.name}`} className="h-9 min-w-0 flex-1 bg-surface text-[15px]"/>
             <Button type="button" variant="secondary" onClick={copy}>{copied ? <><Check aria-hidden="true"/>Copied</> : <><Copy aria-hidden="true"/>Copy key</>}</Button>
             <Button type="button" variant="secondary" onClick={hide}>Done</Button>
           </div>

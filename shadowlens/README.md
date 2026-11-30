@@ -284,6 +284,13 @@ from its next request.
 A key works only for its own organisation and only on the routes above; every
 other route answers `403`. Each key may make `SHADOWLENS_API_KEY_RATE_LIMIT`
 requests per minute (default 60); past that it gets `429` with `Retry-After`.
+The limit is kept in memory per backend process (with several workers, each
+counts separately), and a bulk upload counts as one request. Transcripts sent
+with a key show "API key <name>" as their uploader and get the default
+retention preset (presets belong to users).
+Only `Authorization: Bearer sl_live_…` is treated as a key: another
+Authorization header (for example from a proxy or HTTP Basic auth in front of
+ShadowLens) leaves the normal sign-in alone.
 
 ```bash
 # Upload a transcript with a key (keep the key out of shell history and scripts)

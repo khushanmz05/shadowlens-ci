@@ -361,10 +361,12 @@ def list_transcripts() -> list:
                    t.illegal_request_prob, t.usage_quality_label,
                    t.classifier_used, t.usage_metrics,
                    t.organisation_id, o.name,
-                   t.uploaded_by_user_id, COALESCE(up.display_name, up.email)
+                   t.uploaded_by_user_id,
+                   COALESCE(up.display_name, up.email, 'API key ' || k.name)
             FROM transcripts AS t
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
             LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
+            LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
             ORDER BY t.id DESC
             """
         ).fetchall()
@@ -515,9 +517,11 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.raw_result, t.usage_metrics,
                    t.content_purged_at, u.retention_preset,
                    t.organisation_id, t.uploaded_by_user_id,
-                   COALESCE(u.display_name, u.email), t.uploaded_by_api_key_id
+                   COALESCE(u.display_name, u.email, 'API key ' || k.name),
+                   t.uploaded_by_api_key_id
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
             WHERE t.id = ?
             """,
             (transcript_id,),
@@ -1256,10 +1260,15 @@ def find_active_api_key(key_hash: str, now) -> dict | None:
         conn.close()
 
 
-def touch_api_key(key_id: int, now) -> None:
+def touch_api_key(key_id: int, now, not_since) -> None:
+    """Record a use, unless one was already recorded after `not_since`."""
     conn = get_conn()
     try:
-        conn.execute("UPDATE api_keys SET last_used_at = ? WHERE id = ?", (now.isoformat(), key_id))
+        conn.execute(
+            "UPDATE api_keys SET last_used_at = ?"
+            " WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)",
+            (now.isoformat(), key_id, not_since.isoformat()),
+        )
         conn.commit()
     finally:
         conn.close()

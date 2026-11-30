@@ -162,7 +162,7 @@ def require_user(request: Request) -> dict | None:
     if request.url.path in PUBLIC_PATHS:
         return None
     authorization = request.headers.get("Authorization")
-    if authorization is not None:
+    if api_keys.bearer_key(authorization) is not None:
         # An API key (#60): the session cookie is ignored, and only the
         # routes and scopes the key allows are open.
         route = request.scope.get("route")

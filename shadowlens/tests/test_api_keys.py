@@ -260,14 +260,24 @@ def test_a_key_ignores_the_session_cookie(world):
 
 @pytest.mark.parametrize("header", [
     "Bearer sl_live_unknownunknownunknownunknownunknown",
-    "Bearer not-a-key",
-    "Bearer ",
-    "Basic YWRtaW46cGFzcw==",
+    "Bearer sl_live_",
+    "bearer sl_live_short",
 ])
-def test_unknown_or_malformed_keys_get_the_same_401(world, header):
+def test_unknown_keys_get_the_same_401(world, header):
     response = TestClient(app, headers={"Authorization": header}).get("/api/transcripts")
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid or expired API key"
+
+
+@pytest.mark.parametrize("header", ["Basic YWRtaW46cGFzcw==", "Bearer eyJhbGciOi.proxy-token", "Bearer "])
+def test_other_authorization_headers_leave_the_session_alone(world, header):
+    # A proxy, SSO gateway or HTTP Basic auth in front of the dashboard adds
+    # its own Authorization header: that must not sign the user out.
+    client = world["admin"]
+    client.headers["Authorization"] = header
+    assert client.get("/api/organisations").status_code == 200
+    anonymous = TestClient(app, headers={"Authorization": header}).get("/api/transcripts")
+    assert anonymous.status_code == 401 and anonymous.json()["detail"] == "Not signed in"
 
 
 def test_revoked_and_expired_keys_are_rejected_immediately(world):
@@ -289,6 +299,34 @@ def test_keys_go_when_their_organisation_is_deleted(world):
     key = create_key(world)["key"]
     assert world["admin"].delete(f"/api/organisations/{world['acme']}").status_code in (200, 204)
     assert with_key(key).get("/api/transcripts").status_code == 401
+
+
+def test_key_uploads_name_the_key_as_uploader(world):
+    client = with_key(create_key(world)["key"])
+    uploaded = upload(client).json()
+    assert db_module.get_transcript(uploaded["id"])["uploaded_by_name"] == "API key Collector"
+    listed = {t["id"]: t for t in world["admin"].get("/api/transcripts").json()}
+    assert listed[uploaded["id"]]["uploaded_by_name"] == "API key Collector"
+
+
+def test_last_used_is_written_at_most_once_a_minute(world):
+    created = create_key(world)
+    client = with_key(created["key"])
+    recent = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=10)).isoformat()
+    _set_key_column(created["id"], "last_used_at", recent)
+    client.get("/api/transcripts")
+    assert _key_row(created["id"])["last_used_at"] == recent
+    old = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=5)).isoformat()
+    _set_key_column(created["id"], "last_used_at", old)
+    client.get("/api/transcripts")
+    assert _key_row(created["id"])["last_used_at"] > old
+
+
+def _key_row(key_id):
+    conn = db_module.get_conn()
+    row = conn.execute("SELECT last_used_at FROM api_keys WHERE id = ?", (key_id,)).fetchone()
+    conn.close()
+    return {"last_used_at": row[0]}
 
 
 def test_last_used_is_updated_on_use(world):
