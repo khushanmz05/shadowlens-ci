@@ -177,7 +177,7 @@ def test_startup_backfill_does_not_wipe_purged_metrics(fresh_db):
     before = _row(transcript_id)[0][3]
 
     db_module.backfill_usage_metrics(
-        usage_metrics.calculate_usage_metrics, parsers.parse_transcript_entries
+        usage_metrics.calculate_usage_metrics, parsers.parse_stored_entries
     )
 
     assert _row(transcript_id)[0][3] == before

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from app import classify as classify_module
 from app import db as db_module
+from app import parsers, usage_metrics
 from app import validation
 from app.main import app
 from app.validation import UploadValidationError, validate_upload
@@ -30,6 +31,17 @@ def _status(filename, raw, **kwargs):
 
 
 # --- validate_upload -------------------------------------------------------
+
+def test_txt_chatgpt_export_is_detected_as_json():
+    # Issue #52: a renamed export is read as an export, not as plain text.
+    assert validate_upload("export.txt", CHATGPT_EXPORT) == "json"
+    assert validate_upload("export.txt", b"\xef\xbb\xbf" + CHATGPT_EXPORT) == "json"
+
+
+def test_txt_json_of_another_shape_stays_text():
+    assert validate_upload("data.txt", b'{"messages": ["hi"]}') == "text"
+    assert validate_upload("data.txt", b"{not json") == "text"
+
 
 def test_plain_text_is_accepted():
     assert validate_upload("chat.txt", b"User: hi\nAI: hello") == "text"
@@ -186,3 +198,72 @@ def test_bulk_upload_rejects_too_many_files(client, monkeypatch):
     assert response.status_code == 413
     assert "maximum is 2" in response.json()["detail"]
     assert client.classify_calls == []
+
+
+# --- ChatGPT export uploaded as .txt (issue #52) ----------------------------
+
+CONVERSATION = json.dumps({
+    "mapping": {
+        "root": {"parent": None, "children": ["u"], "message": None},
+        "u": {"parent": "root", "children": ["a"], "message": {"author": {"role": "user"}, "content": {"parts": ["Can you check my email draft?"]}}},
+        "a": {"parent": "u", "children": [], "message": {"author": {"role": "assistant"}, "content": {"parts": ["Sure, paste it here."]}}},
+    }
+}).encode()
+
+
+def _stored(record_id):
+    return db_module.get_transcript(record_id), db_module.list_parsed_entries(record_id)
+
+
+def test_txt_export_uploads_like_the_json_export(client):
+    as_json = client.post("/api/transcripts", files={"file": ("chat.json", CONVERSATION, "application/json")}).json()
+    as_txt = client.post("/api/transcripts", files={"file": ("chat.txt", CONVERSATION, "text/plain")}).json()
+    json_record, json_entries = _stored(as_json["id"])
+    txt_record, txt_entries = _stored(as_txt["id"])
+
+    # The classifier saw the conversation, not the raw JSON, both times.
+    assert client.classify_calls[0] == client.classify_calls[1] == "User: Can you check my email draft?\nAI: Sure, paste it here."
+    assert txt_record["content"] == json_record["content"]
+    assert [(e["role"], e["content"]) for e in txt_entries] == [(e["role"], e["content"]) for e in json_entries]
+    assert [e["role"] for e in txt_entries] == ["User", "AI"]
+    assert txt_record["usage_metrics"] == json_record["usage_metrics"]
+
+
+def test_txt_json_of_another_shape_uploads_as_plain_text(client):
+    raw = b'{"messages": ["hello"]}'
+    record = client.post("/api/transcripts", files={"file": ("data.txt", raw, "text/plain")}).json()
+    assert client.classify_calls == [raw.decode()]
+    assert [e["role"] for e in _stored(record["id"])[1]] == ["unknown"]
+
+
+def test_backfill_repairs_a_txt_export_stored_before_the_fix(client):
+    # The old behaviour: raw JSON stored as the conversation, one "unknown" entry.
+    record = db_module.save_transcript(
+        filename="old.txt", content=CONVERSATION.decode(), result=FAKE_RESULT,
+        entries=[{"role": "unknown", "content": CONVERSATION.decode()}],
+    )
+    db_module.backfill_usage_metrics(usage_metrics.calculate_usage_metrics, parsers.parse_stored_entries)
+    assert [e["role"] for e in db_module.list_parsed_entries(record["id"])] == ["User", "AI"]
+
+
+def test_backfill_reads_a_json_records_stored_text_as_text(client):
+    # A .json upload stores its flattened text; re-parsing it as JSON used to fail.
+    record = db_module.save_transcript(
+        filename="old.json", content="User: Hello\nAI: Hi there", result=FAKE_RESULT, entries=[],
+    )
+    db_module.backfill_usage_metrics(usage_metrics.calculate_usage_metrics, parsers.parse_stored_entries)
+    assert [e["role"] for e in db_module.list_parsed_entries(record["id"])] == ["User", "AI"]
+
+
+def test_deeply_nested_json_file_is_refused_not_a_server_error():
+    status, message = _status("deep.json", b"[" * 100000)
+    assert status == 415 and "nested too deeply" in message
+
+
+def test_bulk_upload_reads_a_txt_export(client):
+    response = client.post("/api/transcripts/bulk", files=[
+        ("files", ("chat.txt", CONVERSATION, "text/plain")),
+        ("files", ("notes.txt", b"User: hi\nAI: hello", "text/plain")),
+    ])
+    uploaded = response.json()["uploaded"]
+    assert [[e["role"] for e in db_module.list_parsed_entries(r["id"])] for r in uploaded] == [["User", "AI"], ["User", "AI"]]

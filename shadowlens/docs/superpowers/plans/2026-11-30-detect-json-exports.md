@@ -30,6 +30,12 @@ Issue #52 (Epic 1, transcript ingestion). Today the format is chosen from the fi
    - The local database has no such record today (0 of 44 stored transcripts start with `{` or `[`).
 5. **No user-visible change in the Upload page.** The issue lists telling the user as optional. The file row already shows the result, and a label would need a frontend change and design pass. Left for later.
 
+## Amendments after the review
+- A `.txt` file counts as an export only if the export parser can also read it. One that only looks like an export stays text, as before. So the change adds no upload error, and the startup backfill cannot fail on an old row.
+- In a list export, a conversation with no or an empty `mapping` is skipped, as the parser already does. It no longer turns the whole file back into raw text.
+- A `.json` file nested too deeply to read is refused with 415 instead of a server error (this was already the case before #52).
+- The retention test now gives the backfill the same parser as `startup()`.
+
 ## Tests (TDD)
 - `tests/test_parsers.py`:
   - **Shape check:** `is_chatgpt_export` accepts a single conversation and a list. It rejects other JSON (a list of numbers, an object without `mapping`, an empty mapping, nodes without messages).
