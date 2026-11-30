@@ -1,6 +1,11 @@
 import json
+import pytest
+
 from app.parsers import (
+    detect_format,
+    is_chatgpt_export,
     parse_chatgpt_export,
+    parse_stored_entries,
     parse_transcript,
     parse_transcript_entries,
 )
@@ -148,3 +153,108 @@ def test_text_mention_of_tool_is_not_a_tool_call():
         entry["tool_call_data_available"] is True
         for entry in entries
     )
+
+
+# --- detecting ChatGPT exports by content (issue #52) -----------------------
+
+def test_export_shape_accepts_one_conversation_and_a_list():
+    one = json.loads(make_export([("user", "hi")]))
+    assert is_chatgpt_export(one)
+    assert is_chatgpt_export([one, one])
+
+
+def test_export_shape_accepts_nodes_without_parent_keys():
+    # Real exports and the validation fixtures do not always carry "parent".
+    assert is_chatgpt_export({"mapping": {"a": {"message": {"author": {"role": "user"}, "content": {"parts": ["hi"]}}}}})
+
+
+@pytest.mark.parametrize("data", [
+    [1, 2, 3],
+    {"messages": [{"role": "user", "content": "hi"}]},
+    {"mapping": {}},
+    {"mapping": {"a": {"parent": None, "children": [], "message": None}}},
+    {"mapping": {"a": "not a node"}},
+    [],
+    "text",
+    [{"mapping": {}}],
+    [{"mapping": {"a": {"message": {"author": {"role": "user"}}}}}, "not a conversation"],
+])
+def test_export_shape_rejects_other_json(data):
+    assert not is_chatgpt_export(data)
+
+
+def test_txt_export_is_detected_as_json():
+    export = make_export([("user", "hi"), ("assistant", "hello")])
+    assert detect_format("export.txt", export) == "json"
+    assert detect_format("export.txt", "\ufeff  \n" + export) == "json"
+    assert detect_format(None, export) == "json"
+
+
+def test_txt_json_of_another_shape_stays_text():
+    assert detect_format("data.txt", json.dumps({"messages": ["hi"]})) == "text"
+    assert detect_format("data.txt", "[1, 2, 3]") == "text"
+
+
+def test_text_quoting_json_stays_text():
+    export = make_export([("user", "hi")])
+    assert detect_format("notes.txt", "User: look at this\n" + export) == "text"
+    assert detect_format("notes.txt", "{not json at all") == "text"
+    assert detect_format("notes.txt", "User: hello\nAI: hi") == "text"
+
+
+def test_json_extension_stays_json():
+    assert detect_format("export.json", make_export([("user", "hi")])) == "json"
+    assert detect_format("EXPORT.JSON", "{}") == "json"
+
+
+def test_txt_export_parses_like_the_json_upload():
+    raw = make_export([("user", "Hello"), ("assistant", "Hi there"), ("user", "Bye")]).encode()
+    assert parse_transcript("export.txt", raw) == parse_transcript("export.json", raw)
+    assert parse_transcript_entries("export.txt", raw) == parse_transcript_entries("export.json", raw)
+    assert [e["role"] for e in parse_transcript_entries("export.txt", raw)] == ["User", "AI", "User"]
+
+
+def test_explicit_format_overrides_the_name():
+    raw = make_export([("user", "Hello")]).encode()
+    assert parse_transcript("export.txt", raw, fmt="text") == raw.decode()
+    assert parse_transcript_entries("export.dat", raw, fmt="json")[0]["role"] == "User"
+
+
+def test_stored_flattened_text_of_a_json_record_parses_as_text():
+    # What is stored for a .json upload is the flattened text, not the JSON.
+    entries = parse_stored_entries("export.json", b"User: Hello\nAI: Hi there")
+    assert [e["role"] for e in entries] == ["User", "AI"]
+
+
+def test_stored_raw_export_named_txt_parses_as_export():
+    raw = make_export([("user", "Hello"), ("assistant", "Hi")]).encode()
+    assert [e["role"] for e in parse_stored_entries("export.txt", raw)] == ["User", "AI"]
+
+
+def test_a_list_export_with_an_empty_conversation_is_still_an_export():
+    one = json.loads(make_export([("user", "hi")]))
+    assert is_chatgpt_export([{"mapping": {}}, {"title": "no mapping"}, one])
+    assert detect_format("conversations.txt", json.dumps([{"mapping": {}}, one])) == "json"
+
+
+MALFORMED = '{"mapping":{"a":{"message":{"author":{"role":"user"},"content":"hi"}}}}'
+
+
+def test_an_export_the_parser_cannot_read_stays_text():
+    # Shaped like an export but unreadable: kept as text, as before #52.
+    assert detect_format("odd.txt", MALFORMED) == "text"
+    assert parse_transcript("odd.txt", MALFORMED.encode()) == MALFORMED
+    assert parse_stored_entries("odd.txt", MALFORMED.encode())[0]["role"] == "unknown"
+
+
+def test_deeply_nested_json_in_txt_stays_text():
+    assert detect_format("deep.txt", "[" * 100000) == "text"
+
+
+def test_multimodal_parts_keep_the_text():
+    export = json.dumps({"mapping": {
+        "r": {"parent": None, "children": ["u"], "message": None},
+        "u": {"parent": "r", "children": [], "message": {"author": {"role": "user"}, "content": {"parts": [{"asset": "image"}, "What is in this picture?"]}}},
+    }})
+    assert detect_format("chat.txt", export) == "json"
+    assert parse_transcript("chat.txt", export.encode()) == "User: What is in this picture?"

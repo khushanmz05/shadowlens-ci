@@ -131,11 +131,70 @@ def _plain_text_entries(text: str) -> list:
 
 
 
-def parse_transcript_entries(filename: str, raw_bytes: bytes) -> list:
-    """Return structured messages for storage."""
-    text = raw_bytes.decode("utf-8-sig")
+# --- format detection (issue #52) --------------------------------------------
+#
+# A ChatGPT export renamed to .txt must be parsed as an export, not sent to
+# the classifier as raw JSON. Only a whole file in the export's shape counts:
+# plain text that quotes some JSON, or other JSON in a .txt file, stays text.
 
-    if filename.lower().endswith(".json"):
+
+def is_chatgpt_export(data) -> bool:
+    """True for a ChatGPT export: a conversation, or a list of them.
+
+    Every item is an object; those with a non-empty `mapping` (empty ones are
+    skipped, as the parser skips them) hold only node objects, and at least
+    one node holds a message with an author role.
+    """
+    conversations = data if isinstance(data, list) else [data]
+    found_message = False
+    for convo in conversations:
+        if not isinstance(convo, dict):
+            return False
+        mapping = convo.get("mapping")
+        # An empty conversation in conversations.json is skipped, as the parser does.
+        if not isinstance(mapping, dict) or not mapping:
+            continue
+        for node in mapping.values():
+            if not isinstance(node, dict):
+                return False
+            message = node.get("message")
+            author = message.get("author") if isinstance(message, dict) else None
+            if isinstance(author, dict) and isinstance(author.get("role"), str):
+                found_message = True
+    return found_message
+
+
+def _looks_like_export(text: str) -> bool:
+    stripped = text.lstrip("\ufeff").strip()
+    if not stripped.startswith(("{", "[")):
+        return False
+    try:
+        if not is_chatgpt_export(json.loads(stripped)):
+            return False
+        # Only a file the export parser can read counts: otherwise it stays
+        # text, as before (no new upload error, no failing startup backfill).
+        parse_chatgpt_entries(stripped)
+        return True
+    except (json.JSONDecodeError, RecursionError, AttributeError, KeyError, TypeError):
+        return False
+
+
+def detect_format(filename: str | None, text: str) -> str:
+    """"json" for a .json file or a whole-file ChatGPT export, else "text"."""
+    if (filename or "").lower().endswith(".json"):
+        return "json"
+    return "json" if _looks_like_export(text) else "text"
+
+
+def parse_transcript_entries(filename: str, raw_bytes: bytes, fmt: str | None = None) -> list:
+    """Return structured messages for storage.
+
+    `fmt` is the format validation detected; without it, it is detected here.
+    """
+    text = raw_bytes.decode("utf-8-sig")
+    fmt = fmt or detect_format(filename, text)
+
+    if fmt == "json":
         try:
             return parse_chatgpt_entries(text)
         except (json.JSONDecodeError, AttributeError, KeyError, TypeError) as exc:
@@ -155,11 +214,12 @@ def parse_chatgpt_export(raw_json: str) -> str:
 
 
 
-def parse_transcript(filename: str, raw_bytes: bytes) -> str:
-    """Return plain text for the existing classifier."""
+def parse_transcript(filename: str, raw_bytes: bytes, fmt: str | None = None) -> str:
+    """Return plain text for the existing classifier (see `fmt` above)."""
     text = raw_bytes.decode("utf-8-sig")
+    fmt = fmt or detect_format(filename, text)
 
-    if not filename.lower().endswith(".json"):
+    if fmt != "json":
         return text
 
     try:
@@ -172,3 +232,14 @@ def parse_transcript(filename: str, raw_bytes: bytes) -> str:
     return "\n".join(
         f"{entry['role']}: {entry['content']}" for entry in entries
     )
+
+
+def parse_stored_entries(filename: str, raw_bytes: bytes) -> list:
+    """Entries for a stored transcript (startup backfill).
+
+    What is stored for an export is its flattened "User: … / AI: …" text, so
+    the name cannot be trusted here: parse as an export only when the stored
+    text itself is one (a .txt export saved before issue #52), else as text.
+    """
+    text = raw_bytes.decode("utf-8-sig")
+    return parse_transcript_entries(filename, raw_bytes, fmt="json" if _looks_like_export(text) else "text")

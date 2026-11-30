@@ -39,7 +39,8 @@ def startup():
     db.init_db()
     db.backfill_usage_metrics(
         usage_metrics.calculate_usage_metrics,
-        parsers.parse_transcript_entries,
+        # Detects from the stored text, which for an export is already flattened.
+        parsers.parse_stored_entries,
     )
 
 
@@ -76,13 +77,14 @@ async def _process_transcript_upload(file: UploadFile, organisation_id: int, use
     raw = await file.read(validation.MAX_FILE_BYTES + 1)
 
     try:
-        validation.validate_upload(file.filename, raw, size=file.size)
+        fmt = validation.validate_upload(file.filename, raw, size=file.size)
     except validation.UploadValidationError as e:
         raise HTTPException(e.status, e.message)
 
     try:
-        content = parsers.parse_transcript(file.filename, raw)
-        entries = parsers.parse_transcript_entries(file.filename, raw)
+        # The format validation detected (issue #52): a .txt ChatGPT export is parsed as one.
+        content = parsers.parse_transcript(file.filename, raw, fmt=fmt)
+        entries = parsers.parse_transcript_entries(file.filename, raw, fmt=fmt)
         metrics = usage_metrics.calculate_usage_metrics(entries)
     except (UnicodeDecodeError, ValueError) as e:
         raise HTTPException(400, str(e))

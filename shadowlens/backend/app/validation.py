@@ -14,6 +14,8 @@ code changes. If you raise them, also raise `client_max_body_size` in
 import json
 import os
 
+from . import parsers
+
 ALLOWED_EXTENSIONS = (".txt", ".json")
 
 # Leading bytes of common non-text formats people upload by mistake.
@@ -123,6 +125,10 @@ def validate_upload(filename: str | None, raw: bytes, size: int | None = None) -
                 f"File has a .json extension but is not valid JSON "
                 f"(line {error.lineno}, column {error.colno})",
             ) from None
+        except RecursionError:
+            raise UploadValidationError(415, "File has a .json extension but is nested too deeply to read") from None
         return "json"
 
-    return "text"
+    # A ChatGPT export saved as .txt is still an export (issue #52). The same
+    # check as the parsers, so validation and parsing cannot disagree.
+    return parsers.detect_format(name, text)
