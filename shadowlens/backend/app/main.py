@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from . import (
     access, auth, db, classify, parsers, usage_metrics, trends, filters, validation,
-    retention, report_pdf, invitations,
+    retention, report_pdf, invitations, api_keys,
 )
 
 # uvicorn.error is the logger uvicorn prints, so purge results show in the logs.
@@ -71,7 +71,9 @@ async def stop_retention_schedule():
 
 
 
-async def _process_transcript_upload(file: UploadFile, organisation_id: int, user_id: int):
+async def _process_transcript_upload(
+    file: UploadFile, organisation_id: int, user_id: int | None, api_key_id: int | None = None,
+):
     # Read at most one byte past the limit: enough to detect an oversized file
     # without loading all of it into memory.
     raw = await file.read(validation.MAX_FILE_BYTES + 1)
@@ -105,6 +107,7 @@ async def _process_transcript_upload(file: UploadFile, organisation_id: int, use
         usage_metrics=metrics,
         organisation_id=organisation_id,
         uploaded_by_user_id=user_id,
+        uploaded_by_api_key_id=api_key_id,
     )
     # The same level, hazard and confidence as the transcript list (issue #67),
     # read back from the stored row so the rules cannot drift.
@@ -115,6 +118,11 @@ async def _process_transcript_upload(file: UploadFile, organisation_id: int, use
     return record
 
 
+def _api_key_id(user: dict) -> int | None:
+    """The API key a request was made with (#60), else None."""
+    return (user.get("api_key") or {}).get("id")
+
+
 @app.post("/api/transcripts")
 async def upload_transcript(
     file: UploadFile = File(...),
@@ -123,7 +131,7 @@ async def upload_transcript(
 ):
     # Resolved before reading the file, so a refused upload costs nothing.
     target = access.upload_organisation(user, organisation_id)
-    return await _process_transcript_upload(file, target, user["id"])
+    return await _process_transcript_upload(file, target, user["id"], _api_key_id(user))
 
 
 @app.post("/api/transcripts/bulk")
@@ -144,7 +152,7 @@ async def upload_transcripts_bulk(
     errors = []
     for file in files:
         try:
-            uploaded.append(await _process_transcript_upload(file, target, user["id"]))
+            uploaded.append(await _process_transcript_upload(file, target, user["id"], _api_key_id(user)))
         except HTTPException as error:
             errors.append({
                 "filename": file.filename or "Unnamed file",
@@ -529,6 +537,64 @@ def revoke_invitation(
     _require_organisation_admin(user, organisation_id)
     if not db.revoke_invitation(organisation_id, invitation_id):
         raise HTTPException(404, "Invitation not found")
+    return Response(status_code=204)
+
+
+# --- API keys (issue #60) ----------------------------------------------------
+
+class ApiKeyCreate(BaseModel):
+    name: str
+    scopes: list[str]
+    expires_in_days: int | None = None
+
+
+def _public_api_key(key: dict) -> dict:
+    """API key fields an admin may see (never the key or its hash)."""
+    return {
+        field: key[field]
+        for field in ("id", "name", "prefix", "scopes", "created_by_name",
+                      "created_at", "last_used_at", "expires_at")
+    }
+
+
+@app.get("/api/organisations/{organisation_id}/api-keys")
+def list_api_keys(organisation_id: int, user: dict = Depends(access.current_user)):
+    """Keys that still work (not revoked or expired)."""
+    _require_organisation_admin(user, organisation_id)
+    return [_public_api_key(key) for key in db.list_active_api_keys(organisation_id, api_keys.now())]
+
+
+@app.post("/api/organisations/{organisation_id}/api-keys", status_code=201)
+def create_api_key(organisation_id: int, body: ApiKeyCreate, user: dict = Depends(access.current_user)):
+    """Create a key. It is returned once, here; only its hash is stored."""
+    _require_organisation_admin(user, organisation_id)
+    name = body.name.strip()
+    if not 1 <= len(name) <= api_keys.MAX_NAME_LENGTH:
+        raise HTTPException(422, f"Give the key a name of 1 to {api_keys.MAX_NAME_LENGTH} characters")
+    try:
+        scopes = api_keys.normalise_scopes(body.scopes)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+    expires_at = None
+    if body.expires_in_days is not None:
+        if not 1 <= body.expires_in_days <= api_keys.MAX_EXPIRY_DAYS:
+            raise HTTPException(422, f"Expiry must be 1 to {api_keys.MAX_EXPIRY_DAYS} days, or never")
+        expires_at = api_keys.now() + datetime.timedelta(days=body.expires_in_days)
+
+    key = api_keys.new_key()
+    created = db.create_api_key(
+        organisation_id, name, scopes, api_keys.visible_prefix(key), api_keys.key_hash(key),
+        expires_at, user["id"],
+    )
+    return {**_public_api_key(created), "key": key}
+
+
+@app.delete("/api/organisations/{organisation_id}/api-keys/{key_id}", status_code=204)
+def revoke_api_key(organisation_id: int, key_id: int, user: dict = Depends(access.current_user)):
+    """Revoke a key; it is refused from the next request on."""
+    _require_organisation_admin(user, organisation_id)
+    if not db.revoke_api_key(organisation_id, key_id, api_keys.now()):
+        raise HTTPException(404, "API key not found")
     return Response(status_code=204)
 
 
