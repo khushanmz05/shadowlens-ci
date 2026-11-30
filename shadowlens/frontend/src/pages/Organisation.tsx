@@ -21,7 +21,7 @@ import { headerLine, type Member, type OrganisationDetails, errorText } from '@/
 // enforces every rule (admin only, the last admin); this page hides what
 // cannot be done and says why.
 
-const PAGE = 'mx-auto grid max-w-[880px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8'
+const PAGE = 'mx-auto grid max-w-[1240px] grid-cols-[minmax(0,880px)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8'
 
 function NoOrganisation({ title }: { title: string }) {
   return (

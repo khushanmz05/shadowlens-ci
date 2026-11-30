@@ -21,7 +21,7 @@ export function ConfidenceValue({ value }: { value: number | null | undefined })
 export function FileCell({ record, linkState, className }: { record: Transcript; linkState?: unknown; className?: string }) {
   const name = linkState === undefined
     ? <span className="block truncate font-bold text-ink" title={record.filename}>{record.filename}</span>
-    : <Link to={`/transcripts/${record.id}`} state={linkState} title={record.filename} className="block truncate rounded font-bold text-ink underline-offset-4 hover:text-shell hover:underline">{record.filename}</Link>
+    : <Link to={`/transcripts/${record.id}`} state={linkState} title={record.filename} className="block truncate rounded font-bold text-ink underline-offset-4 hover:text-shell hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">{record.filename}</Link>
   return (
     <div className={cn('min-w-0', className)}>
       {name}

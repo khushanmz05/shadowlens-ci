@@ -138,7 +138,7 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
                   confirmLabel="Revoke invitation"
                   destructive
                   onConfirm={() => revoke(invitation)}
-                  trigger={<Button variant="ghost" aria-label={`Revoke the invitation for ${who}`}>Revoke</Button>}
+                  trigger={<Button variant="secondary" aria-label={`Revoke the invitation for ${who}`}>Revoke</Button>}
                 />
               </li>
             )

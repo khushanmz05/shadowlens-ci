@@ -21,7 +21,7 @@ PAIRS = [
     ("muted-ink", "surface", 4.5),
     ("muted-ink", "ground", 4.5),
     ("shell-ink", "shell", 4.5),
-    ("white", "shell", 4.5),
+    ("on-dark", "shell", 4.5),
     ("shell-ink", "shell-hover", 4.5),
     ("flagged-ink", "flagged-bg", 4.5),
     ("review-ink", "review-bg", 4.5),
@@ -29,12 +29,14 @@ PAIRS = [
     ("flagged-ink", "surface", 4.5),
     ("focus", "surface", 3.0),
     ("focus", "ground", 3.0),
+    ("field-edge", "surface", 3.0),
+    ("field-edge", "ground", 3.0),
 ]
 
 
 def tokens(css: str) -> dict[str, str]:
     found = dict(re.findall(r"--color-([\w-]+):\s*(#[0-9a-fA-F]{6})\b", css))
-    found.setdefault("white", "#ffffff")
+    found.setdefault("white", "#ffffff")  # kept for older pairs
     return found
 
 

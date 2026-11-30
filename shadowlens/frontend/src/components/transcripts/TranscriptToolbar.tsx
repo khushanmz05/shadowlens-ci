@@ -17,7 +17,7 @@ const LEVEL_OPTIONS: Option[] = [{ value: ALL, label: 'All levels' }, ...(['flag
 const HAZARD_OPTIONS: Option[] = [{ value: ALL, label: 'All hazards' }, ...HAZARD_KEYS.map(key => ({ value: key, label: HAZARDS[key].label }))]
 const VERDICT_OPTIONS: Option[] = [
   { value: ALL, label: 'Any verdict' },
-  { value: 'none', label: 'Not reviewed' },
+  { value: 'none', label: 'No verdict' },
   { value: 'confirmed', label: 'Confirmed incident' },
   { value: 'false_alarm', label: 'False alarm' },
 ]
@@ -63,10 +63,10 @@ export function TranscriptToolbar({ params, onChange }: { params: ListParams; on
       <Filter label="Hazard" options={HAZARD_OPTIONS} value={params.hazard} onChange={hazard => onChange({ hazard })}/>
       <Filter label="Verdict" options={VERDICT_OPTIONS} value={params.verdict} onChange={verdict => onChange({ verdict: verdict as ListParams['verdict'] })}/>
       <div className="flex w-full items-center gap-1.5 text-sm text-muted-ink sm:w-auto">
-        <span aria-hidden="true">Uploaded</span>
-        <Input type="date" aria-label="Uploaded from" value={params.from} max={params.to || undefined} onChange={event => onChange({ from: event.target.value })} className="h-9 min-w-0 flex-1 bg-surface text-[15px] tabular-nums sm:w-auto sm:flex-none"/>
+        <span aria-hidden="true">Received</span>
+        <Input type="date" aria-label="Received from" value={params.from} max={params.to || undefined} onChange={event => onChange({ from: event.target.value })} className="h-9 min-w-0 flex-1 bg-surface text-[15px] tabular-nums sm:w-auto sm:flex-none"/>
         <span aria-hidden="true">–</span>
-        <Input type="date" aria-label="Uploaded to" value={params.to} min={params.from || undefined} onChange={event => onChange({ to: event.target.value })} className="h-9 min-w-0 flex-1 bg-surface text-[15px] tabular-nums sm:w-auto sm:flex-none"/>
+        <Input type="date" aria-label="Received to" value={params.to} min={params.from || undefined} onChange={event => onChange({ to: event.target.value })} className="h-9 min-w-0 flex-1 bg-surface text-[15px] tabular-nums sm:w-auto sm:flex-none"/>
       </div>
       {active > 0 && (
         <Button variant="ghost" onClick={() => onChange({ q: '', level: '', hazard: '', verdict: '', from: '', to: '' })}>

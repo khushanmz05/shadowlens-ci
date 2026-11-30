@@ -47,7 +47,7 @@ function Tooltip({ period, levels, left }: { period: TrendPeriod; levels: string
     <div
       aria-hidden="true"
       style={{ left }}
-      className="pointer-events-none absolute top-2 z-10 w-56 -translate-x-1/2 rounded-[8px] border border-hairline bg-surface p-3 text-[13px] shadow-[0_6px_20px_-8px_rgb(20_33_43/0.35)]"
+      className="pointer-events-none absolute top-2 z-10 w-56 -translate-x-1/2 rounded-[8px] border border-hairline bg-surface p-3 text-[13px] shadow-[0_6px_20px_-8px_color-mix(in_srgb,var(--color-ink)_35%,transparent)]"
     >
       <p className="font-bold text-ink">{period.label}</p>
       {period.total_transcripts === 0 ? <p className="mt-1 text-muted-ink">No transcripts</p> : (
@@ -130,6 +130,8 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
   return (
     <div ref={wrapper} className="relative">
       {active != null && periods[active] && <Tooltip period={periods[active]} levels={levels} left={tipLeft}/>}
+      {/* Names the y axis: bar height counts transcripts (the numbers above the bars are scores, explained below). */}
+      <p aria-hidden="true" className="mb-1 text-[12px] text-muted-ink">Transcripts</p>
       <div className="flex">
         {/* Y axis: transcript counts */}
         <div aria-hidden="true" className="relative mr-2 w-7 shrink-0 text-right text-[12px] text-muted-ink tabular-nums" style={{ height: HEAD + PLOT_HEIGHT }}>
@@ -193,7 +195,7 @@ export function QualityChart({ periods, levels, bucket }: { periods: TrendPeriod
         </div>
       </div>
       <p className="mt-2 text-[13px] text-muted-ink">
-        {showAverages && 'Above each bar: the average quality score out of 5. '}
+        Bar height: transcripts in the period. {showAverages && 'Above each bar: the average quality score out of 5. '}
         {overflowing && 'Scroll the chart sideways for earlier periods. '}
         Tab to the chart and use the arrow keys to move between periods.
       </p>

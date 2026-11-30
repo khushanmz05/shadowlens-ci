@@ -18,7 +18,7 @@ const COLUMNS: { key: SortKey; label: string; numeric?: boolean }[] = [
   { key: 'file', label: 'Transcript' },
   { key: 'confidence', label: 'Confidence', numeric: true },
   { key: 'verdict', label: 'Verdict' },
-  { key: 'uploaded', label: 'Uploaded', numeric: true },
+  { key: 'uploaded', label: 'Received', numeric: true },
 ]
 
 type Props = { rows: Transcript[]; sort: SortKey; dir: SortDir; onSort: (key: SortKey) => void; now: Date; linkState: unknown }

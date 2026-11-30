@@ -33,15 +33,17 @@ export function AttentionTable({ rows, now }: { rows: Transcript[]; now: Date })
             <TableCell className={CELL_CLASS}><LevelBadge level={row.level}/></TableCell>
             <TableCell className={cn(CELL_CLASS, 'whitespace-normal')}><HazardLabel hazard={row.hazard}/></TableCell>
             <TableCell className={cn(CELL_CLASS, 'max-w-[10rem] whitespace-normal xl:max-w-[22rem]')}>
-              <FileCell record={row}/>
+              {/* The file name is the row's link, so it stays reachable when the table scrolls on a phone. */}
+              <FileCell record={row} linkState={linkState}/>
             </TableCell>
             <TableCell className={cn(CELL_CLASS, 'text-right tabular-nums')}><ConfidenceValue value={row.confidence}/></TableCell>
             <TableCell className={cn(CELL_CLASS, 'text-right tabular-nums')}>
               <time dateTime={row.uploaded_at}>{formatReceived(row.uploaded_at, now)}</time>
             </TableCell>
             <TableCell className={cn(CELL_CLASS, 'text-right')}>
-              <Link to={`/transcripts/${row.id}`} state={linkState} className="inline-flex min-h-6 items-center gap-1 rounded font-bold text-shell underline-offset-4 hover:underline">
-                Review<span className="sr-only"> {row.filename}</span><ChevronRight aria-hidden="true" size={16} className="hidden xl:block"/>
+              {/* Same destination as the file name: one tab stop per row for keyboards. */}
+              <Link to={`/transcripts/${row.id}`} state={linkState} tabIndex={-1} aria-hidden="true" className="inline-flex min-h-6 items-center gap-1 rounded font-bold text-shell underline-offset-4 hover:underline">
+                Review<ChevronRight aria-hidden="true" size={16} className="hidden xl:block"/>
               </Link>
             </TableCell>
           </TableRow>
