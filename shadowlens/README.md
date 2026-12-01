@@ -239,6 +239,7 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
 - `GET /api/organisations/{id}/members` — list members
 - `PUT /api/organisations/{id}/members/{user_id}` / `DELETE …` — change role / remove (admin)
 - `POST` / `GET /api/organisations/{id}/invitations`, `DELETE …/invitations/{id}` — create, list pending, revoke (admin)
+- `POST` / `GET /api/organisations/{id}/api-keys`, `DELETE …/api-keys/{id}` — create, list active, revoke API keys (admin, signed-in session only)
 - `POST /api/invitations/lookup` — what an invitation is for (public; token in the body)
 - `POST /api/invitations/register` — create an account from an invitation and sign in (public)
 - `POST /api/invitations/accept` — join with the signed-in account
@@ -264,6 +265,40 @@ In a bulk upload, rejected files are listed in `errors` with their status and
 reason while the valid files are still analysed. Set the two variables in
 `.env` to change the limits; with Docker, keep `client_max_body_size` in
 `frontend/nginx.conf` at least `MAX_FILE_MB x MAX_BULK_FILES`.
+
+### API keys
+
+Other systems can send transcripts to an organisation with an API key instead
+of a signed-in person. An organisation admin creates one on the Organisation
+page under **API keys**: a name, what the key can do, and an expiry (30 days,
+90 days, 1 year or never). The key is shown **once**; ShadowLens stores only a
+hash of it and its first characters (`sl_live_ab12cd…`). If a key is lost or
+leaked, revoke it and create a new one: a revoked or expired key is refused
+from its next request.
+
+| Scope | Allows |
+|---|---|
+| `transcripts:write` | `POST /api/transcripts`, `POST /api/transcripts/bulk`, `GET /api/upload-limits` |
+| `transcripts:read` | `GET /api/transcripts`, `GET /api/transcripts/{id}`: findings only, never the conversation text |
+
+A key works only for its own organisation and only on the routes above; every
+other route answers `403`. Each key may make `SHADOWLENS_API_KEY_RATE_LIMIT`
+requests per minute (default 60); past that it gets `429` with `Retry-After`.
+The limit is kept in memory per backend process (with several workers, each
+counts separately), and a bulk upload counts as one request. Transcripts sent
+with a key show "API key <name>" as their uploader and get the default
+retention preset (presets belong to users).
+Only `Authorization: Bearer sl_live_…` is treated as a key: another
+Authorization header (for example from a proxy or HTTP Basic auth in front of
+ShadowLens) leaves the normal sign-in alone.
+
+```bash
+# Upload a transcript with a key (keep the key out of shell history and scripts)
+read -rs SHADOWLENS_KEY
+curl -H "Authorization: Bearer $SHADOWLENS_KEY" \
+     -F "file=@conversation.json" \
+     http://localhost:5173/api/transcripts
+```
 
 ### Data retention
 

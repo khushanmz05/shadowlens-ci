@@ -25,6 +25,12 @@ Managers see findings but not raw conversations, following
 docs/legal_consent.md (R3). Finer-grained permissions and scoping managers to
 their own team come in #59.
 
+API keys (#60)
+    A request with an organisation API key runs as that organisation with a
+    role that grants nothing by itself: transcripts:read gives read_findings
+    and transcripts:write gives upload (SCOPE_PERMISSIONS). Which routes a key
+    may call at all is decided in api_keys.KEY_ROUTES.
+
 Active organisation (#55)
     The dashboard sends the organisation the user is working in as the
     `X-Organisation-Id` header. When present, it must be one of the user's
@@ -58,7 +64,9 @@ def current_user(request: Request) -> dict:
     user = dict(request.state.user)
     raw = request.headers.get(ACTIVE_ORGANISATION_HEADER)
     if raw is None or raw.strip() == "":
-        user["active_organisation_id"] = None
+        # An API key always works in its own organisation (#60).
+        key_organisation = [m["organisation_id"] for m in user.get("memberships", [])] if user.get("api_key") else []
+        user["active_organisation_id"] = key_organisation[0] if key_organisation else None
         return user
     try:
         active = int(raw)
@@ -82,8 +90,20 @@ def visible_organisation_ids(user: dict) -> set[int]:
     return set(roles_by_organisation(user))
 
 
+# API keys (#60) get permissions from their scopes only, never from a role.
+SCOPE_PERMISSIONS = {
+    "transcripts:read": {READ_FINDINGS},
+    "transcripts:write": {UPLOAD},
+}
+
+
 def can(user: dict, organisation_id: int | None, permission: str) -> bool:
     role = roles_by_organisation(user).get(organisation_id)
+    key = user.get("api_key")
+    if key is not None:
+        return role is not None and any(
+            permission in SCOPE_PERMISSIONS.get(scope, set()) for scope in key["scopes"]
+        )
     return role is not None and permission in ROLE_PERMISSIONS.get(role, set())
 
 

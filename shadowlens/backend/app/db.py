@@ -115,6 +115,14 @@ def init_db():
                 REFERENCES users(id) ON DELETE SET NULL
             """)
 
+        # API keys (issue #60): the key a transcript was uploaded with.
+        if "uploaded_by_api_key_id" not in columns:
+            conn.execute("""
+                ALTER TABLE transcripts
+                ADD COLUMN uploaded_by_api_key_id INTEGER
+                REFERENCES api_keys(id) ON DELETE SET NULL
+            """)
+
         if "usage_metrics" not in columns:
             conn.execute("""
                 ALTER TABLE transcripts
@@ -193,6 +201,28 @@ def init_db():
             )
         """)
 
+        # Organisation API keys (issue #60): only a SHA-256 hash of the key
+        # and a short visible prefix are stored.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS api_keys (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                organisation_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                scopes TEXT NOT NULL,
+                prefix TEXT NOT NULL,
+                key_hash TEXT NOT NULL UNIQUE,
+                created_by_user_id INTEGER,
+                created_at TEXT NOT NULL,
+                last_used_at TEXT,
+                expires_at TEXT,
+                revoked_at TEXT,
+                FOREIGN KEY (organisation_id)
+                    REFERENCES organisations(id) ON DELETE CASCADE,
+                FOREIGN KEY (created_by_user_id)
+                    REFERENCES users(id) ON DELETE SET NULL
+            )
+        """)
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS schema_migrations (
                 name TEXT PRIMARY KEY,
@@ -260,6 +290,7 @@ def save_transcript(
     organisation_id: int | None = None,
     uploaded_by_user_id: int | None = None,
     usage_metrics: dict | None = None,
+    uploaded_by_api_key_id: int | None = None,
 ) -> dict:
     conn = get_conn()
     try:
@@ -270,8 +301,8 @@ def save_transcript(
                  privacy_leak_prob, illegal_request_category,
                  illegal_request_prob, usage_quality_label, classifier_used,
                  raw_result, organisation_id, uploaded_by_user_id,
-                 usage_metrics)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 usage_metrics, uploaded_by_api_key_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 filename,
@@ -291,6 +322,7 @@ def save_transcript(
                     if usage_metrics is not None
                     else None
                 ),
+                uploaded_by_api_key_id,
             ),
         )
         row_id = cur.lastrowid
@@ -329,10 +361,12 @@ def list_transcripts() -> list:
                    t.illegal_request_prob, t.usage_quality_label,
                    t.classifier_used, t.usage_metrics,
                    t.organisation_id, o.name,
-                   t.uploaded_by_user_id, COALESCE(up.display_name, up.email)
+                   t.uploaded_by_user_id,
+                   COALESCE(up.display_name, up.email, 'API key ' || k.name)
             FROM transcripts AS t
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
             LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
+            LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
             ORDER BY t.id DESC
             """
         ).fetchall()
@@ -483,9 +517,11 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.raw_result, t.usage_metrics,
                    t.content_purged_at, u.retention_preset,
                    t.organisation_id, t.uploaded_by_user_id,
-                   COALESCE(u.display_name, u.email)
+                   COALESCE(u.display_name, u.email, 'API key ' || k.name),
+                   t.uploaded_by_api_key_id
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
             WHERE t.id = ?
             """,
             (transcript_id,),
@@ -502,6 +538,7 @@ def get_transcript(transcript_id: int) -> dict | None:
             "raw_result", "usage_metrics",
             "content_purged_at", "retention_preset",
             "organisation_id", "uploaded_by_user_id", "uploaded_by_name",
+            "uploaded_by_api_key_id",
         ]
         record = dict(zip(columns, row))
         _attach_verdicts(conn, [record])
@@ -1146,5 +1183,108 @@ def verdict_history(transcript_id: int) -> list:
             (transcript_id,),
         ).fetchall()
         return [_verdict(row) for row in rows]
+    finally:
+        conn.close()
+
+
+# --- API keys (issue #60) -----------------------------------------------------
+
+_API_KEY_COLUMNS = (
+    "id", "organisation_id", "name", "scopes", "prefix", "created_by_user_id",
+    "created_by_name", "created_at", "last_used_at", "expires_at", "revoked_at",
+)
+_API_KEY_SELECT = """
+    SELECT k.id, k.organisation_id, k.name, k.scopes, k.prefix, k.created_by_user_id,
+           COALESCE(u.display_name, u.email), k.created_at, k.last_used_at,
+           k.expires_at, k.revoked_at
+    FROM api_keys AS k
+    LEFT JOIN users AS u ON u.id = k.created_by_user_id
+"""
+
+
+def _api_key(row) -> dict | None:
+    if row is None:
+        return None
+    key = dict(zip(_API_KEY_COLUMNS, row))
+    key["scopes"] = key["scopes"].split(",") if key["scopes"] else []
+    return key
+
+
+def create_api_key(
+    organisation_id: int, name: str, scopes: list, prefix: str, key_hash: str,
+    expires_at, created_by_user_id: int,
+) -> dict:
+    conn = get_conn()
+    try:
+        key_id = conn.execute(
+            """
+            INSERT INTO api_keys (organisation_id, name, scopes, prefix, key_hash,
+                created_by_user_id, created_at, expires_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (organisation_id, name, ",".join(scopes), prefix, key_hash, created_by_user_id,
+             _utc_now_iso(), expires_at.isoformat() if expires_at else None),
+        ).lastrowid
+        conn.commit()
+        return _api_key(conn.execute(_API_KEY_SELECT + " WHERE k.id = ?", (key_id,)).fetchone())
+    finally:
+        conn.close()
+
+
+def list_active_api_keys(organisation_id: int, now) -> list:
+    """Keys that still work: not revoked and not expired, newest first."""
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            _API_KEY_SELECT
+            + " WHERE k.organisation_id = ? AND k.revoked_at IS NULL"
+              " AND (k.expires_at IS NULL OR k.expires_at > ?)"
+              " ORDER BY k.created_at DESC, k.id DESC",
+            (organisation_id, now.isoformat()),
+        ).fetchall()
+        return [_api_key(row) for row in rows]
+    finally:
+        conn.close()
+
+
+def find_active_api_key(key_hash: str, now) -> dict | None:
+    conn = get_conn()
+    try:
+        return _api_key(conn.execute(
+            _API_KEY_SELECT
+            + " WHERE k.key_hash = ? AND k.revoked_at IS NULL"
+              " AND (k.expires_at IS NULL OR k.expires_at > ?)",
+            (key_hash, now.isoformat()),
+        ).fetchone())
+    finally:
+        conn.close()
+
+
+def touch_api_key(key_id: int, now, not_since) -> None:
+    """Record a use, unless one was already recorded after `not_since`."""
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE api_keys SET last_used_at = ?"
+            " WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)",
+            (now.isoformat(), key_id, not_since.isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def revoke_api_key(organisation_id: int, key_id: int, now) -> bool:
+    """Revoke a key that still works; False if missing, revoked or expired."""
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            "UPDATE api_keys SET revoked_at = ?"
+            " WHERE id = ? AND organisation_id = ? AND revoked_at IS NULL"
+            " AND (expires_at IS NULL OR expires_at > ?)",
+            (now.isoformat(), key_id, organisation_id, now.isoformat()),
+        )
+        conn.commit()
+        return cur.rowcount > 0
     finally:
         conn.close()

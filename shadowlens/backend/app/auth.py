@@ -7,6 +7,8 @@
   hash, so a leaked database does not expose live sessions.
 - `require_user` runs on every API route except PUBLIC_PATHS and returns 401
   when there is no valid session. Authorisation (who may see what) is #18.
+- A request with `Authorization: Bearer <key>` is authenticated with an
+  organisation API key instead (#60, see api_keys.py).
 """
 import base64
 import datetime
@@ -19,7 +21,7 @@ from collections import defaultdict, deque
 
 from fastapi import HTTPException, Request
 
-from . import db
+from . import api_keys, db
 
 SESSION_COOKIE = "shadowlens_session"
 PUBLIC_PATHS = {
@@ -159,6 +161,14 @@ def require_user(request: Request) -> dict | None:
     """App-wide dependency: 401 unless the request carries a valid session."""
     if request.url.path in PUBLIC_PATHS:
         return None
+    authorization = request.headers.get("Authorization")
+    if api_keys.bearer_key(authorization) is not None:
+        # An API key (#60): the session cookie is ignored, and only the
+        # routes and scopes the key allows are open.
+        route = request.scope.get("route")
+        user = api_keys.authenticate(authorization, request.method, getattr(route, "path", None))
+        request.state.user = user
+        return user
     user = user_for_token(request.cookies.get(SESSION_COOKIE))
     if user is None:
         raise HTTPException(401, "Not signed in")
