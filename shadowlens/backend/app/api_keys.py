@@ -7,7 +7,8 @@ signed-in session (the ingestion endpoint itself is #61).
   the database stores only its SHA-256 hash and a short visible prefix.
   Plain keys are never stored, logged or echoed in error messages.
 - A key belongs to one organisation and carries scopes:
-    transcripts:write  upload (single and bulk) and read the upload limits
+    transcripts:write  upload (single and bulk), the ingestion API (#61),
+                       and read the upload limits
     transcripts:read   list transcripts and read one transcript's findings;
                        never the conversation text (like a manager, R3)
 - A key may only call the routes in KEY_ROUTES. Every other route refuses it,
@@ -43,6 +44,7 @@ SCOPES = (READ, WRITE)
 KEY_ROUTES = {
     ("POST", "/api/transcripts"): WRITE,
     ("POST", "/api/transcripts/bulk"): WRITE,
+    ("POST", "/api/v1/ingest/transcripts"): WRITE,
     ("GET", "/api/upload-limits"): WRITE,
     ("GET", "/api/transcripts"): READ,
     ("GET", "/api/transcripts/{transcript_id}"): READ,

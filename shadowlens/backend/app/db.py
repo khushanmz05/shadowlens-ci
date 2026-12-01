@@ -115,6 +115,18 @@ def init_db():
                 REFERENCES users(id) ON DELETE SET NULL
             """)
 
+        # Ingestion API (issue #61): the sender's id for idempotent retries,
+        # and where the transcript came from.
+        if "external_id" not in columns:
+            conn.execute("ALTER TABLE transcripts ADD COLUMN external_id TEXT")
+        if "source" not in columns:
+            conn.execute("ALTER TABLE transcripts ADD COLUMN source TEXT")
+        conn.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS transcripts_external_id
+            ON transcripts (organisation_id, external_id)
+            WHERE external_id IS NOT NULL
+        """)
+
         # API keys (issue #60): the key a transcript was uploaded with.
         if "uploaded_by_api_key_id" not in columns:
             conn.execute("""
@@ -282,6 +294,44 @@ def _assign_unowned_transcripts(conn):
     )
 
 
+class DuplicateExternalId(Exception):
+    """The organisation already has a transcript with this external id."""
+
+    def __init__(self, transcript_id: int):
+        super().__init__(transcript_id)
+        self.transcript_id = transcript_id
+
+
+def find_transcript_by_external_id(organisation_id: int | None, external_id: str) -> int | None:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT id FROM transcripts WHERE organisation_id = ? AND external_id = ?",
+            (organisation_id, external_id),
+        ).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
+def find_member_by_email(organisation_id: int, email: str) -> int | None:
+    """A member of this organisation with this email (case-insensitive).
+    Other organisations' users are never matched."""
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            """
+            SELECT u.id FROM users AS u
+            JOIN organisation_memberships AS m ON m.user_id = u.id
+            WHERE m.organisation_id = ? AND lower(u.email) = lower(?)
+            """,
+            (organisation_id, email.strip()),
+        ).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
 def save_transcript(
     filename: str,
     content: str,
@@ -291,7 +341,11 @@ def save_transcript(
     uploaded_by_user_id: int | None = None,
     usage_metrics: dict | None = None,
     uploaded_by_api_key_id: int | None = None,
+    external_id: str | None = None,
+    source: str | None = None,
 ) -> dict:
+    """Store a classified transcript. Raises DuplicateExternalId when the
+    organisation already has a transcript with this external id (#61)."""
     conn = get_conn()
     try:
         cur = conn.execute(
@@ -301,8 +355,8 @@ def save_transcript(
                  privacy_leak_prob, illegal_request_category,
                  illegal_request_prob, usage_quality_label, classifier_used,
                  raw_result, organisation_id, uploaded_by_user_id,
-                 usage_metrics, uploaded_by_api_key_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 usage_metrics, uploaded_by_api_key_id, external_id, source)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 filename,
@@ -323,6 +377,8 @@ def save_transcript(
                     else None
                 ),
                 uploaded_by_api_key_id,
+                external_id,
+                source,
             ),
         )
         row_id = cur.lastrowid
@@ -344,6 +400,15 @@ def save_transcript(
             **result,
             "usage_metrics": usage_metrics,
         }
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        existing = external_id is not None and conn.execute(
+            "SELECT id FROM transcripts WHERE organisation_id = ? AND external_id = ?",
+            (organisation_id, external_id),
+        ).fetchone()
+        if existing:
+            raise DuplicateExternalId(existing[0]) from None
+        raise
     except Exception:
         conn.rollback()
         raise

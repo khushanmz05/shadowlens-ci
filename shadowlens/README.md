@@ -232,6 +232,7 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
 - `PUT /api/transcripts/{id}/verdict` — give or change the review verdict, `{"verdict": "confirmed" | "false_alarm", "note"?}` (admin)
 - `POST /api/transcripts` — upload one transcript
 - `POST /api/transcripts/bulk` — upload multiple transcripts
+- `POST /api/v1/ingest/transcripts` — receive a transcript from another system as JSON (API key with `transcripts:write`; see "Ingestion API")
 - `GET /api/upload-limits` — current upload limits (size, file count, types)
 - `POST /api/organisations` — create an organisation (you become its admin)
 - `GET /api/organisations/{id}` — organisation details, your role, counts
@@ -278,7 +279,7 @@ from its next request.
 
 | Scope | Allows |
 |---|---|
-| `transcripts:write` | `POST /api/transcripts`, `POST /api/transcripts/bulk`, `GET /api/upload-limits` |
+| `transcripts:write` | `POST /api/transcripts`, `POST /api/transcripts/bulk`, `POST /api/v1/ingest/transcripts`, `GET /api/upload-limits` |
 | `transcripts:read` | `GET /api/transcripts`, `GET /api/transcripts/{id}`: findings only, never the conversation text |
 
 A key works only for its own organisation and only on the routes above; every
@@ -299,6 +300,67 @@ curl -H "Authorization: Bearer $SHADOWLENS_KEY" \
      -F "file=@conversation.json" \
      http://localhost:5173/api/transcripts
 ```
+
+### Ingestion API
+
+Other systems push transcripts to `POST /api/v1/ingest/transcripts` with an
+API key that has the `transcripts:write` scope. The transcript goes into the
+key's organisation and through the same validation, parsing, classification
+and storage as an upload. A signed-in user who may upload can call it too: it
+uses their active organisation.
+
+The body is JSON with **exactly one** of `messages` or `chatgpt_export`:
+
+| Field | Type | |
+|---|---|---|
+| `messages` | list of `{role, content, timestamp?}` | `role` is `user`, `assistant`, `system` or `tool`; `timestamp` is ISO 8601 |
+| `chatgpt_export` | object or list | a ChatGPT export (one conversation or several), read like an uploaded export |
+| `external_id` | string, 1–200 characters, optional | your id for this conversation: resending it never creates a duplicate |
+| `employee_email` | string, optional | linked to that person only if they are a member of the organisation; otherwise ignored and not stored |
+| `source` | string, 1–100 characters, optional | where it came from, for example `chatgpt-enterprise` |
+| `title` | string, 1–200 characters, optional | the name shown in the transcript list (default: `<source or "ingested"> <external_id or time>`) |
+
+Unknown fields are refused, so a typo is caught rather than ignored.
+`external_id`, `source` and `title` are trimmed, and may not be blank or
+contain control characters (newlines, tabs). `timestamp` is checked but not
+stored yet, and there is no team field until teams exist (#56).
+
+Who the transcript belongs to: with an API key, it is the member named by
+`employee_email` (their retention preset and trends apply), or nobody, shown
+as "API key <name>". When a signed-in person calls it, they are the uploader
+and `employee_email` is ignored, as for uploads.
+
+Resends are matched against transcripts that still exist: once one is deleted
+or purged by retention, sending the same `external_id` again stores it anew.
+A sync job should therefore not re-read conversations older than the
+organisation's retention period.
+
+| Response | When |
+|---|---|
+| `201` with the findings (`id`, `level`, `hazard`, `confidence`, classification) and `"duplicate": false` | stored and classified |
+| `200` with only `id`, `external_id` and `"duplicate": true` | this organisation already has a transcript with that `external_id`: nothing is analysed again and nothing changes (the first version wins) |
+| `400` | not JSON, no readable messages, or `chatgpt_export` is not a ChatGPT export |
+| `401` / `403` | no valid key, or a key without `transcripts:write` |
+| `413` | body larger than the upload limit (`SHADOWLENS_MAX_FILE_MB`) |
+| `422` | wrong shape, as one line naming the field, for example `messages.0.role: Field required` |
+| `429` | the key's rate limit (see "API keys") |
+| `502` | the classifier failed; resending with the same `external_id` is safe |
+
+```bash
+read -rs SHADOWLENS_API_KEY && export SHADOWLENS_API_KEY
+curl -H "Authorization: Bearer $SHADOWLENS_API_KEY" -H "Content-Type: application/json" \
+     -d '{"external_id": "conv-42", "source": "chatgpt-enterprise",
+          "messages": [{"role": "user", "content": "Summarise this contract"},
+                       {"role": "assistant", "content": "Here is a summary."}]}' \
+     http://localhost:5173/api/v1/ingest/transcripts
+```
+
+`scripts/ingest_example.py` is a small client (standard library only) that
+sends a JSON file or a built-in sample (`--dry-run` shows the payload without
+sending it). The full schema is in the backend's OpenAPI description:
+<http://localhost:8000/docs> or `/openapi.json` on the backend (port 8000 in
+Docker). Which real sources could feed this endpoint next is compared in
+[`docs/ingestion_sources.md`](docs/ingestion_sources.md).
 
 ### Data retention
 
