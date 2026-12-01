@@ -251,3 +251,62 @@ def test_other_emails_are_not_linked_or_stored(world, email):
     )
     conn.close()
     assert email not in stored
+
+
+# --- review fixes ----------------------------------------------------------------
+
+@pytest.mark.parametrize("raw", [
+    b'{"messages": [{"role": "user", "content": "hi \\ud800"}]}',
+    b'{"title": "\\udfff", "messages": [{"role": "user", "content": "hi"}]}',
+])
+def test_text_that_is_not_valid_unicode_is_refused_before_classifying(world, raw):
+    response = world["key"]().post(URL, content=raw, headers={"Content-Type": "application/json"})
+    assert response.status_code == 400 and "Unicode" in response.json()["detail"]
+    assert world["classified"] == [] and _rows() == []
+
+
+def test_a_chunked_body_over_the_limit_is_refused(world, monkeypatch):
+    monkeypatch.setattr(validation, "MAX_FILE_BYTES", 200)
+    body = json.dumps({"messages": [{"role": "user", "content": "x" * 5000}]}).encode()
+
+    def chunks():
+        for start in range(0, len(body), 100):
+            yield body[start:start + 100]
+
+    response = world["key"]().post(URL, content=chunks(), headers={"Content-Type": "application/json"})
+    assert response.status_code == 413
+    assert world["classified"] == []
+
+
+def test_a_signed_in_caller_is_the_uploader_and_cannot_name_someone_else(world):
+    response = world["admin"].post(
+        URL, json={"employee_email": "ana@acme.test", "messages": MESSAGES},
+        headers={"X-Organisation-Id": str(world["acme"])},
+    )
+    record = db_module.get_transcript(response.json()["id"])
+    assert record["uploaded_by_name"] == "admin"
+    assert record["uploaded_by_user_id"] != world["ana"]
+
+
+@pytest.mark.parametrize("field, value", [
+    ("title", "a\nb"), ("title", "a\x00b"), ("source", "s\r\nx"), ("external_id", "x\ty"),
+    ("external_id", "   "), ("title", "  "), ("source", ""),
+])
+def test_control_characters_and_blank_values_are_refused(world, field, value):
+    response = send(world["key"](), messages=MESSAGES, **{field: value})
+    assert response.status_code == 422, response.text
+    assert field in response.json()["detail"]
+    assert world["classified"] == []
+
+
+def test_ids_and_names_are_trimmed(world):
+    key = world["key"]()
+    first = send(key, external_id=" c-1 ", source=" chatgpt ", title=" Contract ", messages=MESSAGES).json()
+    assert send(key, external_id="c-1", messages=MESSAGES).json()["duplicate"] is True
+    assert db_module.get_transcript(first["id"])["filename"] == "Contract"
+    assert _rows()[0][2:] == ("c-1", "chatgpt")
+
+
+def test_the_openapi_description_lists_the_answers():
+    responses = app.openapi()["paths"][URL]["post"]["responses"]
+    assert {"200", "201", "400", "413", "422"} <= set(responses)

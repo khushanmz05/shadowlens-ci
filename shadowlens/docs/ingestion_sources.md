@@ -113,7 +113,8 @@ The basis is `docs/legal_consent.md`: legitimate interest (section 4.2), prior i
   - Read-only vendor credentials, stored as secrets.
   - A ShadowLens API key with only `transcripts:write` (#60).
 - **Same safeguards as uploads.**
-  - Ingested transcripts follow the organisation's retention (`docs/legal_consent.md`, section 6).
+  - Ingested transcripts are purged like uploads (`docs/legal_consent.md`, section 6). The period is the matched employee's retention preset, or the system default when no member matched. Per-organisation retention is #58.
+  - A deleted or purged transcript comes back if a connector resends it. So connectors must not re-read conversations older than the retention period, or an erasure could be undone.
   - Managers see findings, not conversation text.
   - Admins review before any action (section 4.4).
 - **Data transfers.** A connector moves conversation text from one processor to another. Record it in the DPIA (section 8.1), and keep the connector in the same region as ShadowLens.

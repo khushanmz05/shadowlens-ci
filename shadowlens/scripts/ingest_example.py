@@ -93,8 +93,11 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         status, body = send(args.url, key, payload, args.timeout)
-    except (urllib.error.URLError, TimeoutError) as error:
+    except OSError as error:  # URLError, timeouts, resets and dropped connections
         print(f"Could not reach {args.url}: {error}", file=sys.stderr)
+        return 2
+    except ValueError:  # a 2xx answer that is not JSON, for example a proxy page
+        print(f"{args.url} did not answer like ShadowLens. Check the URL.", file=sys.stderr)
         return 2
 
     if status == 201:

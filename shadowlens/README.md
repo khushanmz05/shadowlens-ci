@@ -321,6 +321,19 @@ The body is JSON with **exactly one** of `messages` or `chatgpt_export`:
 | `title` | string, 1–200 characters, optional | the name shown in the transcript list (default: `<source or "ingested"> <external_id or time>`) |
 
 Unknown fields are refused, so a typo is caught rather than ignored.
+`external_id`, `source` and `title` are trimmed, and may not be blank or
+contain control characters (newlines, tabs). `timestamp` is checked but not
+stored yet, and there is no team field until teams exist (#56).
+
+Who the transcript belongs to: with an API key, it is the member named by
+`employee_email` (their retention preset and trends apply), or nobody, shown
+as "API key <name>". When a signed-in person calls it, they are the uploader
+and `employee_email` is ignored, as for uploads.
+
+Resends are matched against transcripts that still exist: once one is deleted
+or purged by retention, sending the same `external_id` again stores it anew.
+A sync job should therefore not re-read conversations older than the
+organisation's retention period.
 
 | Response | When |
 |---|---|

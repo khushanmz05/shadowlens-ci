@@ -72,3 +72,15 @@ def test_an_unreadable_payload_file_is_reported(sent, capsys, monkeypatch, tmp_p
     bad.write_text("{oops")
     assert example.main([str(bad)]) == 2
     assert sent == []
+
+
+@pytest.mark.parametrize("error", [ConnectionResetError("reset"), ValueError("not JSON")])
+def test_network_and_garbled_answers_exit_cleanly(monkeypatch, capsys, error):
+    monkeypatch.setenv("SHADOWLENS_API_KEY", "sl_live_example")
+
+    def broken(url, key, payload, timeout):
+        raise error
+
+    monkeypatch.setattr(example, "send", broken)
+    assert example.main([]) == 2
+    assert "sl_live_example" not in capsys.readouterr().err

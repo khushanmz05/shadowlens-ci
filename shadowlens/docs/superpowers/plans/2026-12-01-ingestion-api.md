@@ -67,6 +67,20 @@ Issue #61 (part of #47, Epic 5). Organisation API keys (#60, PR #81) let other s
 
    For each: effort, what it captures, and the privacy and consent implications (with reference to `docs/legal_consent.md`). Facts are checked against vendor documentation and linked.
 
+## Amendments after the review
+- Text that isn't valid Unicode (lone surrogates spelled as JSON escapes) is refused with 400 before classifying. Before, it crashed the database write after the paid classifier had run.
+- The body is read in chunks and stopped at the size limit, so a chunked body without a length can't fill memory. This matters because port 8000 is reachable without nginx.
+- A signed-in caller is the uploader, as for uploads, and `employee_email` is ignored for them. So nobody can attach a transcript to a colleague; only API keys use `employee_email`.
+- Classification runs in a worker thread, so one ingest doesn't stall every other request on the process. Uploads still classify on the event loop, as before; that is left for later.
+- `external_id`, `source` and `title` are trimmed. Blanks and control characters are refused.
+- The OpenAPI description lists the 200 duplicate, 201, 400, 413, 422, 429 and 502 answers.
+- The example script exits with code 2 on network resets and on a non-JSON answer, instead of a traceback.
+- Documented:
+  - timestamps are checked but not stored yet;
+  - there is no team field until #56;
+  - a deleted or purged transcript comes back if it is resent;
+  - retention is the matched employee's preset or the default (the research note said "the organisation's", which was wrong).
+
 ## Tests (TDD), `tests/test_ingest.py`
 - **Authentication and scope:**
   - no key: 401;
