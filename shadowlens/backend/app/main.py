@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import json
 import logging
 from pathlib import Path
 from typing import Literal
@@ -12,7 +13,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from . import (
     access, auth, db, classify, parsers, usage_metrics, trends, filters, validation,
@@ -91,6 +92,18 @@ async def _process_transcript_upload(
     except (UnicodeDecodeError, ValueError) as e:
         raise HTTPException(400, str(e))
 
+    return _analyse_and_store(
+        file.filename, content, entries, metrics, organisation_id, user_id, api_key_id,
+    )
+
+
+def _analyse_and_store(
+    filename: str, content: str, entries: list, metrics: dict, organisation_id: int,
+    user_id: int | None, api_key_id: int | None,
+    external_id: str | None = None, source: str | None = None,
+) -> dict:
+    """Classify parsed content and store it: shared by uploads and the
+    ingestion API (#61), so both give the same result."""
     if not content.strip():
         raise HTTPException(400, "File is empty or contained no readable messages")
 
@@ -100,7 +113,7 @@ async def _process_transcript_upload(
         raise HTTPException(502, f"Classification failed: {e}")
 
     record = db.save_transcript(
-        filename=file.filename,
+        filename=filename,
         content=content,
         result=result,
         entries=entries,
@@ -108,6 +121,8 @@ async def _process_transcript_upload(
         organisation_id=organisation_id,
         uploaded_by_user_id=user_id,
         uploaded_by_api_key_id=api_key_id,
+        external_id=external_id,
+        source=source,
     )
     # The same level, hazard and confidence as the transcript list (issue #67),
     # read back from the stored row so the rules cannot drift.
@@ -214,6 +229,130 @@ def _filtered(records, from_: str | None, to: str | None, severity, team, catego
         )
     except ValueError as error:
         raise HTTPException(422, str(error))
+
+
+# --- ingestion API (issue #61) -------------------------------------------------
+
+class IngestMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["user", "assistant", "system", "tool"]
+    content: str
+    timestamp: datetime.datetime | None = None
+
+
+class IngestTranscript(BaseModel):
+    """A transcript pushed by another system: `messages` or `chatgpt_export`."""
+    model_config = ConfigDict(extra="forbid")
+    external_id: str | None = Field(None, min_length=1, max_length=200)
+    employee_email: str | None = Field(None, max_length=254)
+    source: str | None = Field(None, min_length=1, max_length=100)
+    title: str | None = Field(None, min_length=1, max_length=200)
+    messages: list[IngestMessage] | None = None
+    chatgpt_export: dict | list | None = None
+
+    @model_validator(mode="after")
+    def one_payload(self):
+        if (self.messages is None) == (self.chatgpt_export is None):
+            raise ValueError("Send exactly one of messages or chatgpt_export")
+        return self
+
+
+ROLE_NAMES = {"user": "User", "assistant": "AI"}
+
+
+def _ingest_error(error: ValidationError) -> str:
+    """One readable line for the first problem, naming the field."""
+    first = error.errors()[0]
+    where = ".".join(str(part) for part in first["loc"])
+    message = first["msg"].removeprefix("Value error, ")
+    return f"{where}: {message}" if where else message
+
+
+def _ingested_content(body: IngestTranscript) -> tuple[str, list]:
+    if body.chatgpt_export is not None:
+        if not parsers.is_chatgpt_export(body.chatgpt_export):
+            raise HTTPException(400, "chatgpt_export is not a ChatGPT export: expected a conversation with a mapping, or a list of them")
+        try:
+            entries = parsers.parse_chatgpt_entries(json.dumps(body.chatgpt_export))
+        except (AttributeError, KeyError, TypeError, ValueError) as e:
+            raise HTTPException(400, f"chatgpt_export could not be read as a ChatGPT export: {e}")
+    else:
+        entries = [
+            {"role": ROLE_NAMES.get(message.role, message.role), "content": message.content.strip()}
+            for message in body.messages
+            if message.content.strip()
+        ]
+    content = "\n".join(f"{entry['role']}: {entry['content']}" for entry in entries)
+    return content, entries
+
+
+def _inline_schema(model) -> dict:
+    """The model's JSON schema with its $defs inlined, for openapi_extra
+    (a $ref inside a request body would point at the wrong document)."""
+    schema = model.model_json_schema()
+    defs = schema.pop("$defs", {})
+
+    def resolve(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                return resolve(defs[node["$ref"].rsplit("/", 1)[-1]])
+            return {key: resolve(value) for key, value in node.items()}
+        if isinstance(node, list):
+            return [resolve(item) for item in node]
+        return node
+
+    return resolve(schema)
+
+
+@app.post(
+    "/api/v1/ingest/transcripts", status_code=201,
+    # The body is read by hand (size limit first, one-line errors), so describe it here.
+    openapi_extra={"requestBody": {"required": True, "content": {"application/json": {"schema": _inline_schema(IngestTranscript)}}}},
+)
+async def ingest_transcript(request: Request, user: dict = Depends(access.current_user)):
+    """Receive a transcript from another system (API key with
+    transcripts:write, or a signed-in uploader). See the README's
+    "Ingestion API" section for the format."""
+    organisation_id = access.upload_organisation(user, None)
+
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > validation.MAX_FILE_BYTES:
+        raise HTTPException(413, f"Body is too large. The limit is {validation.format_size(validation.MAX_FILE_BYTES)}")
+    raw = await request.body()
+    if len(raw) > validation.MAX_FILE_BYTES:
+        raise HTTPException(413, f"Body is too large. The limit is {validation.format_size(validation.MAX_FILE_BYTES)}")
+    try:
+        payload = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
+        raise HTTPException(400, "Body is not valid JSON")
+    try:
+        body = IngestTranscript.model_validate(payload)
+    except ValidationError as error:
+        raise HTTPException(422, _ingest_error(error))
+
+    # A retry: answered before classifying, so it costs nothing. Only the id
+    # comes back, so probing ids reveals nothing about other transcripts.
+    if body.external_id is not None:
+        existing = db.find_transcript_by_external_id(organisation_id, body.external_id)
+        if existing is not None:
+            return JSONResponse({"id": existing, "duplicate": True, "external_id": body.external_id})
+
+    content, entries = _ingested_content(body)
+    user_id = (
+        db.find_member_by_email(organisation_id, body.employee_email)
+        if body.employee_email else None
+    )
+    title = body.title or f"{body.source or 'ingested'} {body.external_id or datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}"
+    try:
+        record = _analyse_and_store(
+            title, content, entries, usage_metrics.calculate_usage_metrics(entries),
+            organisation_id, user_id, _api_key_id(user),
+            external_id=body.external_id, source=body.source,
+        )
+    except db.DuplicateExternalId as duplicate:
+        # Sent twice at the same time: the other request stored it first.
+        return JSONResponse({"id": duplicate.transcript_id, "duplicate": True, "external_id": body.external_id})
+    return {**record, "duplicate": False, "external_id": body.external_id}
 
 
 @app.get("/api/upload-limits")
