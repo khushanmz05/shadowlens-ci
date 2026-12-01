@@ -338,6 +338,8 @@ async def ingest_transcript(request: Request, user: dict = Depends(access.curren
             return JSONResponse({"id": existing, "duplicate": True, "external_id": body.external_id})
 
     content, entries = _ingested_content(body)
+    if not content.strip():
+        raise HTTPException(400, "The transcript has no readable messages")
     user_id = (
         db.find_member_by_email(organisation_id, body.employee_email)
         if body.employee_email else None
