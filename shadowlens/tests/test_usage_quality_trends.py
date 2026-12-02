@@ -248,7 +248,7 @@ def test_day_bucket_keeps_separate_days():
     assert result["periods"][1]["average_score"] == 1.0
 
 
-def test_team_breakdown_is_unavailable_without_organisation_links():
+def test_team_breakdown_is_unavailable_without_teams():
     result = trends_module.compute_usage_quality_trends(
         _records(("2026-01-05T10:00:00+00:00", "good")),
         bucket="month",
@@ -260,14 +260,14 @@ def test_team_breakdown_is_unavailable_without_organisation_links():
     assert breakdown["available"] is False
     assert breakdown["groups"] == []
     assert breakdown["unassigned_transcripts"] == 1
-    assert "organisation" in breakdown["reason"]
+    assert "team" in breakdown["reason"]
 
     # The overall trend still works even though the breakdown does not.
     assert result["summary"]["total_transcripts"] == 1
     assert len(result["periods"]) == 1
 
 
-def test_team_breakdown_groups_by_organisation_and_counts_unassigned(
+def test_organisation_breakdown_groups_by_organisation_and_counts_unassigned(
     tmp_path, monkeypatch
 ):
     db_path = _fresh_db(tmp_path, monkeypatch)
@@ -282,7 +282,7 @@ def test_team_breakdown_groups_by_organisation_and_counts_unassigned(
     result = trends_module.compute_usage_quality_trends(
         db_module.list_usage_trend_records(),
         bucket="month",
-        group_by="team",
+        group_by="organisation",
     )
 
     breakdown = result["breakdown"]
@@ -329,7 +329,7 @@ def test_group_without_classifications_keeps_a_null_average(tmp_path, monkeypatc
     result = trends_module.compute_usage_quality_trends(
         db_module.list_usage_trend_records(),
         bucket="month",
-        group_by="team",
+        group_by="organisation",
     )
 
     group = result["breakdown"]["groups"][0]
@@ -339,14 +339,14 @@ def test_group_without_classifications_keeps_a_null_average(tmp_path, monkeypatc
     assert group["data_status"] == "partial"
 
 
-def test_organisation_is_an_alias_for_team():
+def test_organisation_is_its_own_grouping():
     result = trends_module.compute_usage_quality_trends(
         _records(("2026-01-05T10:00:00+00:00", "good")),
         bucket="month",
         group_by="organisation",
     )
 
-    assert result["group_by"] == "team"
+    assert result["group_by"] == "organisation"
 
 
 def test_unknown_bucket_is_rejected():
@@ -365,12 +365,12 @@ def test_trends_endpoint_returns_stored_results(tmp_path, monkeypatch):
     _insert_transcript(db_path, label="good", organisation_id=team)
 
     client = TestClient(app)
-    response = client.get("/api/trends/usage-quality?bucket=month&group_by=team")
+    response = client.get("/api/trends/usage-quality?bucket=month&group_by=organisation")
 
     assert response.status_code == 200
     body = response.json()
     assert body["bucket"] == "month"
-    assert body["group_by"] == "team"
+    assert body["group_by"] == "organisation"
     assert body["quality_levels"] == list(trends_module.QUALITY_LEVELS)
     assert body["summary"]["total_transcripts"] == 1
     assert body["periods"][0]["distribution"]["good"] == 1

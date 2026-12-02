@@ -97,20 +97,20 @@ def test_category_filter_and_unknown_category_rejected():
         filters.apply_filters(records, category="harassment")
 
 
-def test_team_filter_matches_organisation_and_excludes_unassigned():
+def test_team_filter_matches_the_team_and_excludes_no_team():
     records = [
-        _record(id=1, organisation_id=1, organisation_name="Support"),
-        _record(id=2, organisation_id=2, organisation_name="Finance"),
-        _record(id=3, organisation_id=None),
+        _record(id=1, team_id=1, team_name="Support"),
+        _record(id=2, team_id=2, team_name="Finance"),
+        _record(id=3, team_id=None),
     ]
     assert [r["id"] for r in filters.apply_filters(records, team=1)] == [1]
     assert [r["id"] for r in filters.apply_filters(records, team=99)] == []
 
 
-def test_team_filter_none_selects_unassigned_records():
+def test_team_filter_none_selects_records_without_a_team():
     records = [
-        _record(id=1, organisation_id=1),
-        _record(id=2, organisation_id=None),
+        _record(id=1, team_id=1),
+        _record(id=2, team_id=None),
     ]
     assert [r["id"] for r in filters.apply_filters(records, team="none")] == [2]
     assert [r["id"] for r in filters.apply_filters(records, team="unassigned")] == [2]
@@ -121,13 +121,13 @@ def test_team_filter_none_selects_unassigned_records():
 def test_filters_combine():
     records = [
         _record(id=1, privacy_leak_flag=1, privacy_leak_prob=0.9,
-                illegal_request_category="fraud", organisation_id=1,
+                illegal_request_category="fraud", team_id=1,
                 uploaded_at="2026-05-10T08:00:00+00:00"),
         _record(id=2, privacy_leak_flag=1, privacy_leak_prob=0.9,
-                illegal_request_category="fraud", organisation_id=2,
+                illegal_request_category="fraud", team_id=2,
                 uploaded_at="2026-05-10T08:00:00+00:00"),
         _record(id=3, privacy_leak_prob=0.05, illegal_request_category="none",
-                organisation_id=1, uploaded_at="2026-05-10T08:00:00+00:00"),
+                team_id=1, uploaded_at="2026-05-10T08:00:00+00:00"),
     ]
     result = filters.apply_filters(
         records,
@@ -230,9 +230,10 @@ def test_transcripts_endpoint_filters(tmp_path, monkeypatch):
     resp = client.get("/api/transcripts?from=2026-05-01")
     assert len(resp.json()) == 3
 
-    resp = client.get(f"/api/transcripts?team={support}")
-    assert [record["filename"] for record in resp.json()] == ["flagged.txt"]
-    assert resp.json()[0]["organisation_name"] == "Support"
+    # No team exists yet, so every transcript has none (#56).
+    resp = client.get("/api/transcripts?team=none")
+    assert len(resp.json()) == 4
+    assert {record["organisation_name"] for record in resp.json()} >= {"Support"}
 
     resp = client.get("/api/transcripts?category=none")
     assert [record["filename"] for record in resp.json()] == ["old.txt", "clear.txt", "review.txt"]

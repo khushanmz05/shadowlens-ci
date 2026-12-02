@@ -110,7 +110,8 @@ def test_user_without_organisation_sees_nothing(world):
 
 def test_team_filter_cannot_reach_another_organisation(world):
     acme = client_for("admin@acme.test")
-    assert acme.get(f"/api/transcripts?team={world['globex']}").json() == []
+    # Teams are inside organisations (#56): an id that is not a team in view is 404.
+    assert acme.get(f"/api/transcripts?team={world['globex']}").status_code == 404
 
 
 def test_trends_only_count_own_organisation(world):
