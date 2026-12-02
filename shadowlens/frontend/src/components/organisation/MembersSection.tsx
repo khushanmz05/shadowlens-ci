@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { sendJson } from '@/lib/api'
 import { ROLE_LABELS, askAdmins, errorText, memberFacts, memberName, type Member, type OrganisationDetails, type Role } from '@/lib/organisation'
 import type { Team } from '@/lib/teams'
+import { differenceLine } from '@/lib/permissions'
+import MemberPermissions from './MemberPermissions'
 import RoleSelect from './RoleSelect'
 import TeamSelect from './TeamSelect'
 import { Section, SectionError } from './Section'
@@ -35,7 +37,7 @@ type Props = {
 }
 
 export function MembersSection({ details, members, teams, myId, onChanged, onLeft }: Props) {
-  const isAdmin = details.permissions.manage_organisation
+  const isAdmin = details.permissions.manage_members
   const [error, setError] = useState('')
   // A role change waiting for confirmation: promoting someone, or stepping yourself down.
   const [pending, setPending] = useState<RoleChange | null>(null)
@@ -44,6 +46,8 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
   const stale = useRef(false)
   // The member whose team is being saved: their select is locked until the list reloads.
   const [savingTeam, setSavingTeam] = useState<number | null>(null)
+  // The manager whose permissions are open under their row (#59), one at a time.
+  const [openPermissions, setOpenPermissions] = useState<number | null>(null)
 
   async function setRole(member: Member, role: Role) {
     setError('')
@@ -102,7 +106,7 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
     <Section
       id="members-title"
       title="Members"
-      description={isAdmin ? 'Admins manage the organisation, read conversations and give verdicts. Managers see findings only.' : askAdmins(members)}
+      description={isAdmin ? 'Admins can do everything. Managers see their team\u2019s findings; open Permissions to give one more or less.' : askAdmins(members)}
     >
       <SectionError message={error}/>
       <ul aria-labelledby="members-title" className="divide-y divide-hairline">
@@ -110,10 +114,11 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
           const facts = memberFacts(member, members, myId, isAdmin)
           const name = memberName(member)
           return (
-            <li key={member.user_id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 ${showTeams ? 'sm:grid-cols-[minmax(0,1fr)_10rem_9rem_6.5rem]' : 'sm:grid-cols-[minmax(0,1fr)_9rem_6.5rem]'}`}>
+            <li key={member.user_id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 ${showTeams ? 'sm:grid-cols-[minmax(0,1fr)_10rem_9rem_13.5rem]' : 'sm:grid-cols-[minmax(0,1fr)_9rem_13.5rem]'}`}>
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <p className="truncate font-bold text-ink">{name}{facts.you && <span className="font-normal text-muted-ink"> (you)</span>}</p>
                 {member.display_name && <p className="truncate text-sm text-muted-ink">{member.email}</p>}
+                {isAdmin && member.permissions && differenceLine(member.role, member.permissions) && <p className="text-sm text-pretty text-muted-ink">{differenceLine(member.role, member.permissions)}</p>}
                 {isAdmin && facts.onlyAdmin && (members.length === 1
                   ? <p className="text-sm text-pretty text-muted-ink">You are the only member. <a href="#invitations-title" className="font-bold text-ink underline underline-offset-4">Invite an admin</a> to hand over, or <a href="#delete-title" className="font-bold text-ink underline underline-offset-4">delete the organisation</a>.</p>
                   : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or leaving.</p>)}
@@ -125,7 +130,19 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
                 ? <RoleSelect id={roleId(member)} value={member.role} label={`Role of ${name}`} onChange={role => chooseRole(member, role)}/>
                 : <span className="text-[15px] text-ink">{ROLE_LABELS[member.role]}</span>}
               {/* With a team column there are three controls: the action takes its own row on phones. */}
-              <span className={showTeams ? 'col-span-2 justify-self-end sm:col-span-1' : 'justify-self-end'}>
+              <span className={`flex flex-wrap justify-end gap-2 ${showTeams ? 'col-span-2 justify-self-end sm:col-span-1' : 'justify-self-end'}`}>
+                {isAdmin && member.role === 'manager' && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    aria-expanded={openPermissions === member.user_id}
+                    aria-controls={openPermissions === member.user_id ? `permissions-${member.user_id}` : undefined}
+                    aria-label={`Permissions of ${name}`}
+                    onClick={() => setOpenPermissions(open => open === member.user_id ? null : member.user_id)}
+                  >
+                    Permissions
+                  </Button>
+                )}
                 {isAdmin && facts.canRemove && (
                   <ConfirmDialog
                     title={facts.you ? `Leave ${details.name}?` : `Remove ${name}?`}
@@ -140,6 +157,11 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
                   />
                 )}
               </span>
+              {openPermissions === member.user_id && member.role === 'manager' && (
+                <div id={`permissions-${member.user_id}`} className="col-span-full">
+                  <MemberPermissions organisationId={details.id} memberId={member.user_id} name={name} onChanged={onChanged}/>
+                </div>
+              )}
             </li>
           )
         })}

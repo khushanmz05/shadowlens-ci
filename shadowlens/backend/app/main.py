@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import json
 import logging
+import sqlite3
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
@@ -378,7 +379,7 @@ async def ingest_transcript(request: Request, user: dict = Depends(access.curren
     if body.external_id is not None:
         existing = db.find_transcript_by_external_id(organisation_id, body.external_id)
         if existing is not None:
-            return JSONResponse({"id": existing, "duplicate": True, "external_id": body.external_id})
+            return _duplicate_reply(existing, body.external_id, user)
 
     content, entries = _ingested_content(body)
     if not content.strip():
@@ -404,8 +405,17 @@ async def ingest_transcript(request: Request, user: dict = Depends(access.curren
         )
     except db.DuplicateExternalId as duplicate:
         # Sent twice at the same time: the other request stored it first.
-        return JSONResponse({"id": duplicate.transcript_id, "duplicate": True, "external_id": body.external_id})
+        return _duplicate_reply(duplicate.transcript_id, body.external_id, user)
     return {**record, "duplicate": False, "external_id": body.external_id}
+
+
+def _duplicate_reply(transcript_id: int, external_id: str, user: dict):
+    """The existing id, unless the caller cannot see that transcript (another
+    team's, #59): then only that the external id is taken, without the id."""
+    record = db.get_transcript(transcript_id)
+    if user.get("api_key") is None and (record is None or not access.in_reach(record, user)):
+        raise HTTPException(409, "A transcript with this external_id already exists")
+    return JSONResponse({"id": transcript_id, "duplicate": True, "external_id": external_id})
 
 
 @app.get("/api/upload-limits")
@@ -489,7 +499,31 @@ def get_organisation(organisation_id: int, user: dict = Depends(access.current_u
         raise HTTPException(404, "Organisation not found")
     organisation["role"] = role
     organisation["permissions"] = access.permissions_for(user, organisation_id)
+    if access.team_scoped(user, organisation_id):
+        # Only what they can see (#59), so the count matches their lists.
+        organisation["transcript_count"] = len(_reachable(organisation_id, user))
     return organisation
+
+
+def _reachable(organisation_id: int, user: dict) -> list:
+    return [r for r in access.scope(db.list_transcripts(), user) if r["organisation_id"] == organisation_id]
+
+
+def _teams_for(user: dict, teams: list) -> list:
+    """Teams with counts the user may see (#59): a team-scoped member gets
+    every team (names and members are visible to members) but transcript
+    counts only for what they can reach."""
+    scoped = {team["organisation_id"] for team in teams if access.team_scoped(user, team["organisation_id"])}
+    if not scoped:
+        return teams
+    reachable: dict = {}
+    for organisation_id in scoped:
+        for record in _reachable(organisation_id, user):
+            reachable[record.get("team_id")] = reachable.get(record.get("team_id"), 0) + 1
+    return [
+        {**team, "transcript_count": reachable.get(team["id"], 0)} if team["organisation_id"] in scoped else team
+        for team in teams
+    ]
 
 
 _PERMISSION_MESSAGES = {
@@ -637,14 +671,20 @@ def _team_of(organisation_id: int, team_id: int) -> dict:
 @app.get("/api/teams")
 def list_teams_in_view(user: dict = Depends(access.current_user)):
     """Teams of the organisations in view (the active one), for filters."""
-    return db.list_teams(access.visible_organisation_ids(user))
+    teams = db.list_teams(access.visible_organisation_ids(user))
+    # The filter offers only teams whose transcripts the member can see.
+    return [
+        team for team in _teams_for(user, teams)
+        if not access.team_scoped(user, team["organisation_id"])
+        or team["id"] == (access._membership(user, team["organisation_id"]) or {}).get("team_id")
+    ]
 
 
 @app.get("/api/organisations/{organisation_id}/teams")
 def list_teams(organisation_id: int, user: dict = Depends(access.current_user)):
     """An organisation's teams with their member and transcript counts; any member may read them."""
     access.require_member(user, organisation_id)
-    return db.list_teams([organisation_id])
+    return _teams_for(user, db.list_teams([organisation_id]))
 
 
 @app.post("/api/organisations/{organisation_id}/teams", status_code=201)
@@ -765,7 +805,11 @@ def _transcript_view(transcript_id: int, user: dict) -> dict:
         record["raw_result"] = None
     elif record.get("content") is not None and user.get("id") is not None:
         # Who read which conversation (#59); repeats within minutes count once.
-        db.record_content_view(record["organisation_id"], transcript_id, record["filename"], user["id"])
+        try:
+            db.record_content_view(record["organisation_id"], transcript_id, record["filename"], user["id"])
+        except sqlite3.OperationalError:
+            # A busy database must not stop the reader; the next view records it.
+            logger.warning("Could not record a conversation view of transcript %s", transcript_id)
     if permissions[access.MANAGE_MEMBERS]:
         record["content_views"] = db.content_views(record["organisation_id"], transcript_id=transcript_id)
     return record

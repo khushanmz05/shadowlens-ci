@@ -7,7 +7,11 @@ import SignInPage from './pages/SignIn'
 
 const API = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '')
 
-export type Membership = { organisation_id: number; organisation_name: string; role: 'admin' | 'manager' }
+export type Membership = {
+  organisation_id: number; organisation_name: string; role: 'admin' | 'manager'
+  /** Effective permissions and team (#59); missing in sessions from before it. */
+  permissions?: string[]; team_id?: number | null; team_name?: string | null
+}
 export type User = { id: number; email: string; display_name: string | null; memberships: Membership[] }
 
 type AuthState = {

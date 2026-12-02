@@ -287,3 +287,36 @@ def test_the_log_outlives_the_transcript_and_the_reader_and_goes_with_the_organi
 def test_only_admins_see_the_log(world):
     assert views(world, world["ana"]).status_code == 403
     assert world["globex_admin"].get(f"/api/organisations/{world['acme']}/content-views").status_code == 404
+
+
+# --- after the review: counts, ingest duplicates, read_findings everywhere ---------------
+
+def test_counts_only_cover_what_a_team_scoped_member_sees(world):
+    assert world["ana"].get(f"/api/organisations/{world['acme']}").json()["transcript_count"] == 1
+    assert world["admin"].get(f"/api/organisations/{world['acme']}").json()["transcript_count"] == 5
+    teams = {t["name"]: t["transcript_count"] for t in world["ana"].get(f"/api/organisations/{world['acme']}/teams").json()}
+    assert teams == {"Sales": 1, "Support": 0}
+    # The filter offers only their own team.
+    assert [t["name"] for t in world["ana"].get("/api/teams").json()] == ["Sales"]
+    assert sorted(t["name"] for t in world["admin"].get("/api/teams").json()) == ["Sales", "Support"]
+
+
+def test_an_ingest_retry_does_not_reveal_another_teams_transcript(world):
+    conn = db_module.get_conn()
+    conn.execute("UPDATE transcripts SET external_id = 'ext-1' WHERE id = ?", (world["t"]["ben"],))
+    conn.commit()
+    conn.close()
+    body = {"external_id": "ext-1", "messages": [{"role": "user", "content": "hi"}]}
+    refused = world["ana"].post("/api/v1/ingest/transcripts", json=body)
+    assert refused.status_code == 409 and "id" not in refused.json()
+    assert world["ben"].post("/api/v1/ingest/transcripts", json=body).json()["id"] == world["t"]["ben"]
+
+
+def test_a_conversation_view_that_cannot_be_recorded_does_not_fail_the_page(world, monkeypatch):
+    import sqlite3
+
+    def busy(*args):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(db_module, "record_content_view", busy)
+    response = world["admin"].get(f"/api/transcripts/{world['t']['ana']}")
+    assert response.status_code == 200 and response.json()["content"]

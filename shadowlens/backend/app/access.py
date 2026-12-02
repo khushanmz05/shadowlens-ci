@@ -168,12 +168,21 @@ def in_reach(record: dict, user: dict) -> bool:
     organisation_id = record.get("organisation_id")
     if organisation_id not in visible_organisation_ids(user):
         return False
+    # Every read route needs read_findings (ROUTE_PERMISSIONS); checked here
+    # so the table stays true if it ever becomes switchable.
+    if not can(user, organisation_id, READ_FINDINGS):
+        return False
     if user.get("api_key") is not None or can(user, organisation_id, ALL_TEAMS):
         return True
     if user.get("id") is not None and record.get("uploaded_by_user_id") == user["id"]:
         return True
     team_id = (_membership(user, organisation_id) or {}).get("team_id")
     return team_id is not None and record.get("team_id") == team_id
+
+
+def team_scoped(user: dict, organisation_id: int) -> bool:
+    """True for a member limited to their team and their own uploads."""
+    return user.get("api_key") is None and not can(user, organisation_id, ALL_TEAMS)
 
 
 def scope(records: list[dict], user: dict) -> list[dict]:

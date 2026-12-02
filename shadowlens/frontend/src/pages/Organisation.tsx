@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { useAuth } from '@/auth'
 import PageHeader from '@/components/layout/PageHeader'
 import ApiKeysSection from '@/components/organisation/ApiKeysSection'
+import ContentViewsSection from '@/components/organisation/ContentViewsSection'
 import DeleteSection from '@/components/organisation/DeleteSection'
 import InvitationsSection from '@/components/organisation/InvitationsSection'
 import MembersSection from '@/components/organisation/MembersSection'
@@ -100,19 +101,21 @@ export function OrganisationPage() {
     )
   }
 
-  const isAdmin = details.permissions.manage_organisation
+  // Each section by the permission it needs (#59); admins have them all.
+  const can = (permission: string) => details.permissions[permission] === true
   return (
     <div className={PAGE}>
       <PageHeader title={details.name} description={headerLine(details)}/>
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
       {/* Sections keyed by organisation remount when it changes; sibling keys must differ. */}
       <MembersSection details={details} members={members} teams={teams} myId={user.id} onChanged={changed} onLeft={gone}/>
-      <TeamsSection key={`teams-${details.id}`} organisationId={details.id} teams={teams} isAdmin={isAdmin} onChanged={load}/>
+      <TeamsSection key={`teams-${details.id}`} organisationId={details.id} teams={teams} isAdmin={can('manage_settings')} onChanged={load}/>
       <RetentionSection key={`retention-${details.id}`} organisationId={details.id}/>
-      {isAdmin && <InvitationsSection key={`invitations-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
-      {isAdmin && <ApiKeysSection key={`api-keys-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
-      {isAdmin && <RenameSection key={`name-${details.name}`} organisationId={details.id} name={details.name} onChanged={changed}/>}
-      {isAdmin && <DeleteSection details={details} onDeleted={gone}/>}
+      {can('manage_members') && <ContentViewsSection key={`views-${details.id}`} organisationId={details.id}/>}
+      {can('manage_members') && <InvitationsSection key={`invitations-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
+      {can('manage_settings') && <ApiKeysSection key={`api-keys-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
+      {can('manage_settings') && <RenameSection key={`name-${details.name}`} organisationId={details.id} name={details.name} onChanged={changed}/>}
+      {can('manage_organisation') && <DeleteSection details={details} onDeleted={gone}/>}
     </div>
   )
 }

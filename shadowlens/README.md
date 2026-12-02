@@ -166,17 +166,25 @@ only see transcripts, incidents, trends and reports of their own
 organisations; another organisation's transcript is reported as not found.
 Every rule is enforced in the backend (`backend/app/access.py`).
 
-| Action | Admin | Manager |
+| Action | Admin | Manager by default |
 |---|---|---|
-| View findings, incidents, trends and reports (incl. PDFs) | ✅ | ✅ |
+| View findings, incidents and trends | ✅ | ✅ (their team's and their own uploads) |
+| Export reports (findings PDFs) | ✅ | ✅ |
 | Upload transcripts | ✅ | ✅ |
 | Read raw conversation text | ✅ | ❌ |
-| Delete transcripts | ✅ | ❌ |
-| Run the retention purge, set users' retention presets | ✅ | ❌ |
-| See the organisation's members and teams | ✅ | ✅ |
-| Create, rename and delete teams, put members in them | ✅ | ❌ |
-| Rename or delete the organisation, change roles, remove members | ✅ | ❌ |
 | Give review verdicts | ✅ | ❌ |
+| Delete transcripts | ✅ | ❌ |
+| See every team's transcripts | ✅ | ❌ |
+| See the organisation's members and teams | ✅ | ✅ |
+| Manage members: roles, removal, invitations, teams, permissions, retention presets, the conversation access log | ✅ | ❌ |
+| Manage settings: name, teams, retention, API keys, the purge | ✅ | ❌ |
+| Delete the organisation | ✅ | ❌ |
+
+An admin can switch exporting, uploading, reading conversations, verdicts,
+deleting and seeing every team on or off for one manager (Organisation page →
+Members → *Permissions*); every switch is recorded. Each time someone
+opens a conversation's text it is recorded too, and admins see that log.
+Every route declares the permission it needs. See `docs/permissions.md`.
 
 Managers see findings but not conversations, following
 `docs/legal_consent.md`. Transcripts uploaded before access control existed

@@ -1904,12 +1904,27 @@ def permission_history(organisation_id: int, user_id: int, limit: int = 20) -> l
 CONTENT_VIEW_REPEAT_MINUTES = 10
 
 
+def _recent_view(conn, transcript_id: int, user_id: int, now: str) -> bool:
+    last = conn.execute(
+        "SELECT viewed_at FROM content_views WHERE transcript_id = ? AND user_id = ?"
+        " ORDER BY id DESC LIMIT 1",
+        (transcript_id, user_id),
+    ).fetchone()
+    if last is None:
+        return False
+    gap = datetime.datetime.fromisoformat(now) - datetime.datetime.fromisoformat(last[0])
+    return gap < datetime.timedelta(minutes=CONTENT_VIEW_REPEAT_MINUTES)
+
+
 def record_content_view(organisation_id: int, transcript_id: int, filename: str, user_id: int) -> bool:
     """Record that a user was shown a conversation; a repeat by the same
     person within CONTENT_VIEW_REPEAT_MINUTES counts once. True if recorded."""
     now = _utc_now_iso()
     conn = get_conn()
     try:
+        # Read first without a write lock: most page loads are repeats.
+        if _recent_view(conn, transcript_id, user_id, now):
+            return False
         conn.execute("BEGIN IMMEDIATE")
         last = conn.execute(
             "SELECT viewed_at FROM content_views WHERE transcript_id = ? AND user_id = ?"

@@ -94,7 +94,20 @@ This adds those, building on teams (#56).
    - delete the temporary data.
 7. Final review by a separate reviewer (opus), then commit.
 
+## Amendments during the build
+- Older tests that are about organisations and roles, not team scope, give their managers `all_teams`.
+- Reports stays in the navigation for everyone (it also shows the findings summary); only its download needs `export_reports`.
+- After the review:
+  - organisation and team transcript counts cover only what a team-scoped member sees, and the Team filter offers only their team;
+  - an ingestion retry with another team's `external_id` answers 409 without the id;
+  - `read_findings` is checked with the team scope, so every read route enforces what the table declares;
+  - a view that cannot be recorded (busy database) no longer fails the page, and repeats are found without a write lock;
+  - the Permissions panel keeps focus while saving, can retry a failed load, and its heading levels are fixed.
+
 ## Left for later
 - Custom named roles (if per-person switches turn out not to be enough).
 - A reason required before reading a conversation (#19).
 - Exporting the access log.
+- Refreshing a member's session when an admin changes their permissions (today: on their next reload).
+- Warning in the role dialog that demoting an admin limits them to their team.
+- A note-taking manager with `review` but not `read_content` cannot read their own notes back.

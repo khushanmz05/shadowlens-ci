@@ -1,3 +1,5 @@
+import { useAuth } from '@/auth'
+import { hasPermission } from '@/lib/permissions'
 import { useEffect, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -17,6 +19,7 @@ import type { Transcript } from '@/lib/types'
 
 
 function FindingsReport() {
+  const { activeOrganisation } = useAuth()
   // Each response is tagged with the attempt it answers, so loading and errors
   // are derived and a stale retry can never overwrite a newer one.
   const [attempt, setAttempt] = useState(0)
@@ -45,7 +48,7 @@ function FindingsReport() {
       <PageHeader
         title="Reports"
         description={description}
-        actions={counts && counts.analysed > 0 ? <Button onClick={download}><Download aria-hidden="true"/>Download PDF</Button> : undefined}
+        actions={counts && counts.analysed > 0 && hasPermission(activeOrganisation, 'export_reports') ? <Button onClick={download}><Download aria-hidden="true"/>Download PDF</Button> : undefined}
       />
 
       {error ? <ErrorState message={error} onRetry={() => setAttempt(n => n + 1)}/>
@@ -54,7 +57,7 @@ function FindingsReport() {
           <EmptyState
             title="No transcripts yet"
             description="The findings report appears once transcripts are uploaded and classified."
-            action={<Link to="/upload" className={buttonVariants({ variant: 'secondary' })}>Upload transcripts</Link>}
+            action={hasPermission(activeOrganisation, 'upload') ? <Link to="/upload" className={buttonVariants({ variant: 'secondary' })}>Upload transcripts</Link> : undefined}
           />
         ) : (
           <>

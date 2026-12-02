@@ -1,3 +1,5 @@
+import { useAuth } from '@/auth'
+import { hasPermission } from '@/lib/permissions'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -22,6 +24,7 @@ const longDay = (key: string) => dayFromKey(key).toLocaleDateString('en-GB', { w
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function NeedsAttention() {
+  const { activeOrganisation } = useAuth()
   const [params, setParams] = useSearchParams()
   const period = parsePeriod(params.get('days'))
   const [records, setRecords] = useState<Transcript[] | null>(null)
@@ -62,7 +65,7 @@ function NeedsAttention() {
               {PERIOD_ITEMS.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
             </SelectContent>
           </Select>
-          <Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>
+          {hasPermission(activeOrganisation, 'upload') && <Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>}
         </>}
       />
 

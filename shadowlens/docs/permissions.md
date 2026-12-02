@@ -31,13 +31,15 @@ Without `all_teams`, a member sees:
 - the transcripts of **their team** (`transcripts.team_id`, the uploader's team at upload, see `docs/filters.md`);
 - the transcripts **they uploaded themselves**.
 
-Everything else in the organisation is "not found", exactly like another organisation's data: in the transcript list, Needs attention, Incidents, the transcript page, Usage trends, the findings report and the PDFs. A manager with no team sees only their own uploads.
+Transcripts with no team that they did not upload (for example, sent by an API key without `employee_email`) are outside it. Everything else in the organisation is "not found", exactly like another organisation's data: in the transcript list, Needs attention, Incidents, the transcript page, Usage trends, the findings report and the PDFs. A manager with no team sees only their own uploads.
 
-Managers who existed before #59 were given `all_teams` on upgrade, so what they see did not change; an admin can switch it off. Managers added later start without it. API keys work for the whole organisation (their scopes decide what they can do, see the README).
+The transcript counts on the Organisation page and in Teams count only what they see, the Team filter offers only their team, and an ingestion retry with another team's `external_id` answers 409 without the id.
+
+Managers who existed before #59 were given `all_teams` on upgrade, so what they see did not change; an admin can switch it off. Managers added later, including those accepting an invitation sent before the upgrade, start without it. Demoting an admin to manager also limits them to their team unless they are given `all_teams`. API keys work for the whole organisation (their scopes decide what they can do, see the README).
 
 ## Conversation access log
 
-Each time a person is shown a transcript's conversation text (the transcript page, with text that has not been purged, by someone with `read_content`) it is recorded: who, which transcript, when. Repeat views by the same person within 10 minutes count once, so reloading does not flood the log.
+Each time a person is shown a transcript's conversation text (the transcript page, with text that has not been purged, by someone with `read_content`) it is recorded: who, which transcript, when. Repeat views by the same person within 10 minutes count once, so reloading does not flood the log. If the database is too busy to record a view, the page still opens and the miss is logged on the server. Saving a verdict returns the transcript with its text, so it counts as a view too.
 
 - Admins (`manage_members`) see the log on the Organisation page (*Conversation access*, the latest 100) and, for one transcript, in its margin.
 - Entries keep the file name and the person's name, so they stay readable after the transcript or the account is deleted. They are deleted with the organisation.

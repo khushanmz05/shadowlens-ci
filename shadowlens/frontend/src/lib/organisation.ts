@@ -6,9 +6,9 @@ import { parseServerTime } from './time.ts'
 export type Role = 'admin' | 'manager'
 export type OrganisationDetails = {
   id: number; name: string; created_at: string; member_count: number; transcript_count: number
-  role: Role; permissions: { manage_organisation: boolean }
+  role: Role; permissions: Record<string, boolean>
 }
-export type Member = { user_id: number; email: string; display_name: string | null; role: Role; team_id?: number | null; team_name?: string | null }
+export type Member = { user_id: number; email: string; display_name: string | null; role: Role; team_id?: number | null; team_name?: string | null; permissions?: string[] }
 export type Invitation = {
   id: number; role: Role; email: string | null; single_use: boolean; use_count: number
   created_by_name: string | null; created_at: string; expires_at: string
