@@ -173,7 +173,8 @@ Every rule is enforced in the backend (`backend/app/access.py`).
 | Read raw conversation text | ✅ | ❌ |
 | Delete transcripts | ✅ | ❌ |
 | Run the retention purge, set users' retention presets | ✅ | ❌ |
-| See the organisation's members | ✅ | ✅ |
+| See the organisation's members and teams | ✅ | ✅ |
+| Create, rename and delete teams, put members in them | ✅ | ❌ |
 | Rename or delete the organisation, change roles, remove members | ✅ | ❌ |
 | Give review verdicts | ✅ | ❌ |
 
@@ -208,6 +209,10 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
   demoted or removed.
 - Deleting an organisation permanently deletes all of its transcripts and
   findings and removes its members (their accounts are kept).
+- **Teams** (Organisation page → *Teams*): groups of members inside the
+  organisation, such as Sales. Each member is in at most one. A transcript
+  keeps its uploader's team at upload; the Transcripts page filters by team
+  and Usage trends break down by team. Details: `docs/filters.md`.
 - **Inviting people** (Organisation page → *Invitations*, admins only):
   - Choose a role, optionally restrict the invitation to one email address,
     and set the expiry (1–30 days, default 7) and single or multiple use.

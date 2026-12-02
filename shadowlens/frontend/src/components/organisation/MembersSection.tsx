@@ -4,7 +4,9 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { sendJson } from '@/lib/api'
 import { ROLE_LABELS, askAdmins, errorText, memberFacts, memberName, type Member, type OrganisationDetails, type Role } from '@/lib/organisation'
+import type { Team } from '@/lib/teams'
 import RoleSelect from './RoleSelect'
+import TeamSelect from './TeamSelect'
 import { Section, SectionError } from './Section'
 
 // Members and roles (issue #67). Admins change roles with a select and remove
@@ -23,6 +25,8 @@ type RoleChange = { member: Member; role: Role }
 type Props = {
   details: OrganisationDetails
   members: Member[]
+  /** The organisation's teams (#56); the team column shows once there are any. */
+  teams: Team[]
   myId: number
   /** Re-read the user and the organisation after a change. */
   onChanged: () => Promise<void>
@@ -30,7 +34,7 @@ type Props = {
   onLeft: () => Promise<void>
 }
 
-export function MembersSection({ details, members, myId, onChanged, onLeft }: Props) {
+export function MembersSection({ details, members, teams, myId, onChanged, onLeft }: Props) {
   const isAdmin = details.permissions.manage_organisation
   const [error, setError] = useState('')
   // A role change waiting for confirmation: promoting someone, or stepping yourself down.
@@ -57,6 +61,19 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
     void setRole(member, role)
   }
 
+  async function setTeam(member: Member, teamId: number | null) {
+    if (teamId === (member.team_id ?? null)) return
+    setError('')
+    try {
+      await sendJson(`/organisations/${details.id}/members/${member.user_id}/team`, { method: 'PUT', body: JSON.stringify({ team_id: teamId }) })
+      const team = teams.find(t => t.id === teamId)
+      toast(team ? `${memberName(member)} is now in ${team.name}` : `${memberName(member)} is no longer in a team`)
+      await onChanged()
+    } catch (err) {
+      setError(errorText(err, 'The team could not be changed'))
+    }
+  }
+
   async function remove(member: Member) {
     // Errors stay in the dialog (ConfirmDialog shows what the server said).
     try {
@@ -72,6 +89,7 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
     focusLater('members-title')
   }
 
+  const showTeams = teams.length > 0
   const stepping = pending?.member.user_id === myId
   const pendingName = pending ? memberName(pending.member) : ''
 
@@ -87,7 +105,7 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
           const facts = memberFacts(member, members, myId, isAdmin)
           const name = memberName(member)
           return (
-            <li key={member.user_id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_9rem_6.5rem]">
+            <li key={member.user_id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 ${showTeams ? 'sm:grid-cols-[minmax(0,1fr)_10rem_9rem_6.5rem]' : 'sm:grid-cols-[minmax(0,1fr)_9rem_6.5rem]'}`}>
               <div className="col-span-2 min-w-0 sm:col-span-1">
                 <p className="truncate font-bold text-ink">{name}{facts.you && <span className="font-normal text-muted-ink"> (you)</span>}</p>
                 {member.display_name && <p className="truncate text-sm text-muted-ink">{member.email}</p>}
@@ -95,10 +113,14 @@ export function MembersSection({ details, members, myId, onChanged, onLeft }: Pr
                   ? <p className="text-sm text-pretty text-muted-ink">You are the only member. <a href="#invitations-title" className="font-bold text-ink underline underline-offset-4">Invite an admin</a> to hand over, or <a href="#delete-title" className="font-bold text-ink underline underline-offset-4">delete the organisation</a>.</p>
                   : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or leaving.</p>)}
               </div>
+              {showTeams && (isAdmin
+                ? <TeamSelect value={member.team_id} teams={teams} label={`Team of ${name}`} onChange={teamId => void setTeam(member, teamId)}/>
+                : <span className={member.team_name ? 'truncate text-[15px] text-ink' : 'text-[15px] text-muted-ink'}><span className="sr-only">Team: </span>{member.team_name ?? 'No team'}</span>)}
               {isAdmin && facts.canChangeRole
                 ? <RoleSelect id={roleId(member)} value={member.role} label={`Role of ${name}`} onChange={role => chooseRole(member, role)}/>
                 : <span className="text-[15px] text-ink">{ROLE_LABELS[member.role]}</span>}
-              <span className="justify-self-end">
+              {/* With a team column there are three controls: the action takes its own row on phones. */}
+              <span className={showTeams ? 'col-span-2 justify-self-end sm:col-span-1' : 'justify-self-end'}>
                 {isAdmin && facts.canRemove && (
                   <ConfirmDialog
                     title={facts.you ? `Leave ${details.name}?` : `Remove ${name}?`}

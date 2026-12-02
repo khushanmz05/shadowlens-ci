@@ -21,7 +21,8 @@ test('parseTrendParams: defaults, valid values, fallbacks', () => {
   const parse = (q: string) => parseTrendParams(new URLSearchParams(q))
   assert.deepEqual(parse(''), { bucket: 'month', breakdown: 'none' })
   assert.deepEqual(parse('bucket=week&breakdown=user'), { bucket: 'week', breakdown: 'user' })
-  assert.deepEqual(parse('bucket=year&breakdown=team'), { bucket: 'month', breakdown: 'none' })
+  assert.deepEqual(parse('bucket=year&breakdown=team'), { bucket: 'month', breakdown: 'team' })
+  assert.deepEqual(parse('breakdown=department'), { bucket: 'month', breakdown: 'none' })
 })
 
 test('trendSearch omits defaults and round-trips', () => {

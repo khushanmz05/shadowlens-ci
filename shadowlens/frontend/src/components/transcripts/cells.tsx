@@ -25,7 +25,7 @@ export function FileCell({ record, linkState, className }: { record: Transcript;
   return (
     <div className={cn('min-w-0', className)}>
       {name}
-      {record.uploaded_by_name && <span className="block truncate text-[13px] text-muted-ink">uploaded by {record.uploaded_by_name}</span>}
+      {record.uploaded_by_name && <span className="block truncate text-[13px] text-muted-ink">uploaded by {record.uploaded_by_name}{record.team_name && <> · {record.team_name}</>}</span>}
     </div>
   )
 }

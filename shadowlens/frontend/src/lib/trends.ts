@@ -4,11 +4,11 @@
 // (tests/trends.test.ts).
 
 export type Bucket = 'day' | 'week' | 'month'
-export type Breakdown = 'none' | 'user'
+export type Breakdown = 'none' | 'team' | 'user'
 export type TrendParams = { bucket: Bucket; breakdown: Breakdown }
 export const DEFAULT_TREND_PARAMS: TrendParams = { bucket: 'month', breakdown: 'none' }
 export const BUCKET_LABELS: Record<Bucket, string> = { day: 'Day', week: 'Week', month: 'Month' }
-export const BREAKDOWN_LABELS: Record<Breakdown, string> = { none: 'None', user: 'By uploader' }
+export const BREAKDOWN_LABELS: Record<Breakdown, string> = { none: 'None', team: 'By team', user: 'By uploader' }
 const BUCKET_ADVERBS: Record<Bucket, string> = { day: 'daily', week: 'weekly', month: 'monthly' }
 
 export type DataStatus = 'empty' | 'no_classifications' | 'partial' | 'complete'
@@ -25,7 +25,7 @@ export type TrendPeriod = {
 export type TrendGroup = Omit<TrendPeriod, 'period'> & { key: string; periods: TrendPeriod[] }
 export type Trends = {
   bucket: Bucket
-  group_by: 'team' | 'user' | null
+  group_by: 'team' | 'organisation' | 'user' | null
   quality_levels: string[]
   summary: {
     total_transcripts: number
@@ -39,7 +39,7 @@ export type Trends = {
   }
   periods: TrendPeriod[]
   breakdown: {
-    group_by: 'team' | 'user'
+    group_by: 'team' | 'organisation' | 'user'
     available: boolean
     reason: string | null
     unassigned_transcripts: number
@@ -57,7 +57,7 @@ export function parseTrendParams(search: URLSearchParams): TrendParams {
   const bucket = search.get('bucket')
   return {
     bucket: bucket === 'day' || bucket === 'week' ? bucket : 'month',
-    breakdown: search.get('breakdown') === 'user' ? 'user' : 'none',
+    breakdown: search.get('breakdown') === 'user' ? 'user' : search.get('breakdown') === 'team' ? 'team' : 'none',
   }
 }
 

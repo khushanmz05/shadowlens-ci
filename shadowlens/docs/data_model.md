@@ -117,6 +117,22 @@ Later additions:
 - `uploaded_by_api_key_id`: the API key a transcript was sent with (#60).
 - `external_id` and `source`: the sender's id, unique per organisation, and where the transcript came from (#61).
 - `content_purged_at`: when retention removed the conversation text (#17).
+- `team_id`: the uploader's team at upload (#56), or `NULL`. Set to `NULL` when the team is deleted.
+
+### Team
+
+A group of members inside an organisation, such as Sales (#56). Deleted with its organisation.
+
+| Attribute | Purpose |
+|---|---|
+| `id` | Primary key |
+| `organisation_id` | Foreign key to `organisations.id` |
+| `name` | 1 to 60 characters, unique per organisation ignoring case |
+| `created_at` | Creation timestamp |
+
+### Team membership
+
+A member's team in one organisation; at most one per member (`team_memberships`, primary key `user_id`, `organisation_id`). It references the organisation membership, so it goes when the member leaves, and the team, so it goes when the team is deleted. No row means "No team".
 
 ### Retention change
 

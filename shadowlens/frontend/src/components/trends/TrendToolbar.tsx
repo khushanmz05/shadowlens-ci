@@ -1,11 +1,11 @@
 import FilterSelect, { type FilterOption } from '@/components/FilterSelect'
 import { BREAKDOWN_LABELS, BUCKET_LABELS, type Breakdown, type Bucket, type TrendParams } from '@/lib/trends'
 
-// How Usage trends groups time and whether it breaks down by uploader
-// (issue #67); the page keeps both in the URL.
+// How Usage trends groups time and whether it breaks down by team or
+// uploader (issues #56, #67); the page keeps both in the URL.
 
 const BUCKET_OPTIONS: FilterOption[] = (['day', 'week', 'month'] as Bucket[]).map(value => ({ value, label: BUCKET_LABELS[value] }))
-const BREAKDOWN_OPTIONS: FilterOption[] = (['none', 'user'] as Breakdown[]).map(value => ({ value, label: BREAKDOWN_LABELS[value] }))
+const BREAKDOWN_OPTIONS: FilterOption[] = (['none', 'team', 'user'] as Breakdown[]).map(value => ({ value, label: BREAKDOWN_LABELS[value] }))
 
 export function TrendToolbar({ params, onChange }: { params: TrendParams; onChange: (patch: Partial<TrendParams>) => void }) {
   return (
