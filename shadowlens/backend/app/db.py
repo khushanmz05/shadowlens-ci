@@ -235,6 +235,37 @@ def init_db():
             )
         """)
 
+        # Retention per organisation (issue #58): NULL means the system default.
+        organisation_columns = {
+            row[1] for row in conn.execute("PRAGMA table_info(organisations)").fetchall()
+        }
+        if "retention_days" not in organisation_columns:
+            conn.execute("ALTER TABLE organisations ADD COLUMN retention_days INTEGER")
+
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS retention_changes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                organisation_id INTEGER NOT NULL,
+                changed_by_user_id INTEGER,
+                changed_at TEXT NOT NULL,
+                old_days INTEGER,
+                new_days INTEGER,
+                FOREIGN KEY (organisation_id)
+                    REFERENCES organisations(id) ON DELETE CASCADE,
+                FOREIGN KEY (changed_by_user_id)
+                    REFERENCES users(id) ON DELETE SET NULL
+            )
+        """)
+
+        # Small key/value store for app state, such as when the scheduled
+        # purge last ran, so the next run can be shown after a restart.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS app_state (
+                key TEXT PRIMARY KEY,
+                value TEXT
+            )
+        """)
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS schema_migrations (
                 name TEXT PRIMARY KEY,
@@ -580,13 +611,14 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.illegal_request_category, t.illegal_request_prob,
                    t.usage_quality_label, t.classifier_used,
                    t.raw_result, t.usage_metrics,
-                   t.content_purged_at, u.retention_preset,
+                   t.content_purged_at, u.retention_preset, org.retention_days,
                    t.organisation_id, t.uploaded_by_user_id,
                    COALESCE(u.display_name, u.email, 'API key ' || k.name),
                    t.uploaded_by_api_key_id
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
+            LEFT JOIN organisations AS org ON org.id = t.organisation_id
             WHERE t.id = ?
             """,
             (transcript_id,),
@@ -601,17 +633,20 @@ def get_transcript(transcript_id: int) -> dict | None:
             "illegal_request_category", "illegal_request_prob",
             "usage_quality_label", "classifier_used",
             "raw_result", "usage_metrics",
-            "content_purged_at", "retention_preset",
+            "content_purged_at", "retention_preset", "organisation_retention_days",
             "organisation_id", "uploaded_by_user_id", "uploaded_by_name",
             "uploaded_by_api_key_id",
         ]
         record = dict(zip(columns, row))
         _attach_verdicts(conn, [record])
-        record["retention_preset"] = retention.effective_preset(
-            record["retention_preset"]
+        user_preset = record["retention_preset"]
+        org_days = record.pop("organisation_retention_days")
+        record["retention_preset"] = retention.effective_preset(user_preset)
+        record["retention_days"], record["retention_source"] = retention.effective_period(
+            user_preset, org_days
         )
         record.update(
-            retention.expiry_dates(record["uploaded_at"], record["retention_preset"])
+            retention.expiry_dates(record["uploaded_at"], user_preset, org_days)
         )
         record["raw_result"] = (
             json.loads(record["raw_result"])
@@ -685,15 +720,17 @@ def purge_expired(now=None) -> dict:
     try:
         rows = conn.execute(
             """
-            SELECT t.id, t.uploaded_at, t.content_purged_at, u.retention_preset
+            SELECT t.id, t.uploaded_at, t.content_purged_at, u.retention_preset,
+                   o.retention_days
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            LEFT JOIN organisations AS o ON o.id = t.organisation_id
             """
         ).fetchall()
 
         to_delete, to_purge = [], []
-        for transcript_id, uploaded_at, purged_at, preset in rows:
-            expiry = retention.expiry_dates(uploaded_at, preset)
+        for transcript_id, uploaded_at, purged_at, preset, org_days in rows:
+            expiry = retention.expiry_dates(uploaded_at, preset, org_days)
             if expiry["content_expires_at"] is None:
                 continue  # unknown upload date: never guess, keep it
             if retention.parse_timestamp(expiry["record_expires_at"]) <= now:
@@ -1351,5 +1388,119 @@ def revoke_api_key(organisation_id: int, key_id: int, now) -> bool:
         )
         conn.commit()
         return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+# --- retention per organisation (issue #58) -------------------------------------
+
+def get_organisation_retention(organisation_id: int) -> int | None:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT retention_days FROM organisations WHERE id = ?", (organisation_id,)
+        ).fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
+def set_organisation_retention(organisation_id: int, days: int | None, user_id: int) -> bool:
+    """Save the period and record the change. False (nothing recorded) when
+    the value is unchanged."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT retention_days FROM organisations WHERE id = ?", (organisation_id,)
+        ).fetchone()
+        old = row[0] if row else None
+        if row is None or old == days:
+            conn.rollback()
+            return False
+        conn.execute(
+            "UPDATE organisations SET retention_days = ? WHERE id = ?", (days, organisation_id)
+        )
+        conn.execute(
+            """
+            INSERT INTO retention_changes
+                (organisation_id, changed_by_user_id, changed_at, old_days, new_days)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (organisation_id, user_id, _utc_now_iso(), old, days),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def retention_history(organisation_id: int, limit: int = 20) -> list:
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT c.changed_at, COALESCE(u.display_name, u.email), c.old_days, c.new_days
+            FROM retention_changes AS c
+            LEFT JOIN users AS u ON u.id = c.changed_by_user_id
+            WHERE c.organisation_id = ?
+            ORDER BY c.changed_at DESC, c.id DESC
+            LIMIT ?
+            """,
+            (organisation_id, limit),
+        ).fetchall()
+        return [
+            dict(zip(("changed_at", "changed_by_name", "old_days", "new_days"), row))
+            for row in rows
+        ]
+    finally:
+        conn.close()
+
+
+def count_content_purged_with(organisation_id: int, org_days: int, now=None) -> int:
+    """How many of the organisation's transcripts would lose their content at
+    the next purge if its period were `org_days` (user presets still apply)."""
+    now = now or retention.now()
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT t.uploaded_at, u.retention_preset
+            FROM transcripts AS t
+            LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            WHERE t.organisation_id = ? AND t.content_purged_at IS NULL
+            """,
+            (organisation_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+    count = 0
+    for uploaded_at, preset in rows:
+        expires = retention.expiry_dates(uploaded_at, preset, org_days)["content_expires_at"]
+        if expires is not None and retention.parse_timestamp(expires) <= now:
+            count += 1
+    return count
+
+
+def record_scheduled_purge(at) -> None:
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO app_state (key, value) VALUES ('last_scheduled_purge_at', ?)"
+            " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (at.isoformat(),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def last_scheduled_purge() -> str | None:
+    conn = get_conn()
+    try:
+        row = conn.execute(
+            "SELECT value FROM app_state WHERE key = 'last_scheduled_purge_at'"
+        ).fetchone()
+        return row[0] if row else None
     finally:
         conn.close()
