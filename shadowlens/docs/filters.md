@@ -59,8 +59,16 @@ another customer".
   most one.
 * A transcript keeps the team its uploader was in **at upload** (stored in
   `transcripts.team_id`), so moving someone later does not rewrite past
-  data. When a member goes from no team to a team, their transcripts in
-  that organisation that have no team take it.
+  data. A member's **first** team in the organisation also takes their
+  earlier transcripts there that have no team, so existing data is grouped
+  straight away. Later changes never touch stored transcripts: after a team
+  is deleted, or while someone had no team, their transcripts stay without
+  one even if they join another team.
+* Team names are unique per organisation, ignoring case, including accents
+  and other non-ASCII letters ("Équipe" and "équipe" are the same).
+* When several organisations are in view (API clients without the
+  `X-Organisation-Id` header), the trends breakdown labels each team with
+  its organisation ("Acme / Sales").
 * Transcripts without an uploader (API keys with no matched employee) and
   those uploaded before their uploader had a team have no team.
 * Deleting a team leaves its members and transcripts with no team.

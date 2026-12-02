@@ -270,3 +270,68 @@ def test_organisation_is_its_own_grouping():
     assert result["breakdown"]["groups"][0]["label"] == "Acme"
     result = trends.compute_usage_quality_trends(records, group_by="team")
     assert result["breakdown"]["groups"][0]["label"] == "Sales"
+
+
+# --- after the review ------------------------------------------------------------------------------
+
+def test_only_a_first_team_takes_old_transcripts(world):
+    sales = create(world, "Sales").json()["id"]
+    support = create(world, "Support").json()["id"]
+    first = transcript(world["acme"], world["ana"])
+    assign(world, world["ana"], sales)                     # first team: takes it
+    assert team_of(first) == sales
+    world["admin"].delete(teams_url(world, tail=f"/{sales}"))
+    assert team_of(first) is None
+    assign(world, world["ana"], support)                   # not her first team: history stays
+    assert team_of(first) is None
+    assign(world, world["ana"], None)
+    during_no_team = transcript(world["acme"], world["ana"])
+    assign(world, world["ana"], support)
+    assert team_of(during_no_team) is None
+
+
+def test_team_names_fold_case_beyond_ascii(world):
+    assert create(world, "Équipe").status_code == 201
+    assert create(world, "équipe").status_code == 409
+    assert create(world, "STRASSE").status_code == 201
+    assert create(world, "straße").status_code == 409
+
+
+def test_a_team_of_another_organisation_is_refused_at_write_time(world):
+    globex_team = create(world, "Sales", world["globex_admin"], "globex").json()["id"]
+    with pytest.raises(db_module.TeamNotFound):
+        db_module.set_member_team(world["acme"], world["ana"], globex_team)
+    with pytest.raises(db_module.TeamNotFound):
+        db_module.set_member_team(world["acme"], world["ana"], 99999)
+
+
+def test_renaming_a_team_deleted_meanwhile_is_404(world, monkeypatch):
+    sales = create(world, "Sales").json()["id"]
+    real = db_module.rename_team
+
+    def deleted_first(team_id, name):
+        db_module.delete_team(team_id)
+        return real(team_id, name)
+
+    monkeypatch.setattr(db_module, "rename_team", deleted_first)
+    assert world["admin"].patch(teams_url(world, tail=f"/{sales}"), json={"name": "x"}).status_code == 404
+
+
+def test_team_columns_are_indexed(world):
+    conn = db_module.get_conn()
+    names = {row[1] for row in conn.execute("SELECT * FROM sqlite_master WHERE type = 'index'")}
+    conn.close()
+    assert {"transcripts_team", "team_memberships_team"} <= names
+
+
+def test_teams_of_several_organisations_are_told_apart_in_trends():
+    records = [
+        {"id": 1, "uploaded_at": "2026-01-05T10:00:00+00:00", "usage_quality_label": "good",
+         "organisation_id": 1, "organisation_name": "Acme", "team_id": 7, "team_name": "Sales"},
+        {"id": 2, "uploaded_at": "2026-01-05T10:00:00+00:00", "usage_quality_label": "poor",
+         "organisation_id": 2, "organisation_name": "Globex", "team_id": 8, "team_name": "Sales"},
+    ]
+    labels = {g["label"] for g in trends.compute_usage_quality_trends(records, group_by="team")["breakdown"]["groups"]}
+    assert labels == {"Acme / Sales", "Globex / Sales"}
+    one = trends.compute_usage_quality_trends(records[:1], group_by="team")["breakdown"]["groups"]
+    assert one[0]["label"] == "Sales"

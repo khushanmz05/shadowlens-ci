@@ -272,10 +272,17 @@ def _build_breakdown(records: list[dict], bucket: str, group_by: str) -> dict:
         )
         return breakdown
 
+    # Teams of several organisations in view can share a name: say whose.
+    several_organisations = group_by == "team" and len(
+        {record.get("organisation_id") for record in linked}
+    ) > 1
+
     buckets: dict[tuple, list[dict]] = {}
     labels: dict[tuple, str] = {}
     for record in linked:
         group_id, label = _group_identity(record, group_by)
+        if several_organisations and label and record.get("organisation_name"):
+            label = f"{record['organisation_name']} / {label}"
         key = (str(group_id), label or str(group_id))
         buckets.setdefault(key, []).append(record)
         labels.setdefault(key, label or str(group_id))

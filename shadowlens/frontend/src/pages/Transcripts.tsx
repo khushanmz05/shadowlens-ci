@@ -26,7 +26,7 @@ function Transcripts() {
   const [records, setRecords] = useState<Transcript[] | null>(null)
   // Teams of the active organisation, for the Team filter (#56). If they
   // cannot be loaded the filter is simply not offered.
-  const [teams, setTeams] = useState<Team[]>([])
+  const [teams, setTeams] = useState<Team[] | null>(null)
   const [error, setError] = useState('')
   const [now, setNow] = useState(() => new Date())
 
@@ -41,6 +41,15 @@ function Transcripts() {
     return () => { cancelled = true }
   }, [])
   useEffect(load, [load])
+
+  // A team in the URL that is not one of ours (deleted, or a link from
+  // another organisation) is dropped rather than shown as a bare id.
+  useEffect(() => {
+    if (teams && params.team && params.team !== 'none' && !teams.some(team => String(team.id) === params.team)) {
+      const next = withChange(params, { team: '' })
+      setSearchParams(toSearch(next), { replace: true })
+    }
+  }, [teams, params, setSearchParams])
 
   // Page changes add a history entry (Back returns to the previous page);
   // search, filter and sort changes replace the current one.
@@ -65,7 +74,7 @@ function Transcripts() {
         description={`Every analysed transcript in ${activeOrganisation?.organisation_name ?? 'this organisation'}`}
         actions={<Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>}
       />
-      <TranscriptToolbar params={params} teams={teams} onChange={change}/>
+      <TranscriptToolbar params={params} teams={teams ?? []} onChange={change}/>
       {/* Announces the result count after each search or filter change (WCAG 4.1.3). */}
       <p role="status" className="sr-only">{sorted && records?.length ? (sorted.length ? `${sorted.length} transcript${sorted.length === 1 ? '' : 's'}` : 'No transcripts match these filters') : ''}</p>
 

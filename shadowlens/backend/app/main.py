@@ -598,9 +598,12 @@ def rename_team(
     _team_of(organisation_id, team_id)
     name = _clean_team_name(body.name)
     try:
-        return db.rename_team(team_id, name)
+        renamed = db.rename_team(team_id, name)
     except db.DuplicateTeamName:
         raise HTTPException(409, f"A team called {name} already exists")
+    if renamed is None:
+        raise HTTPException(404, "Team not found")
+    return renamed
 
 
 @app.delete("/api/organisations/{organisation_id}/teams/{team_id}", status_code=204)
@@ -620,7 +623,11 @@ def set_member_team(
     _require_organisation_admin(user, organisation_id)
     if body.team_id is not None:
         _team_of(organisation_id, body.team_id)
-    if not db.set_member_team(organisation_id, member_id, body.team_id):
+    try:
+        changed = db.set_member_team(organisation_id, member_id, body.team_id)
+    except db.TeamNotFound:
+        raise HTTPException(404, "Team not found")
+    if not changed:
         raise HTTPException(404, "Member not found")
     return db.list_members(organisation_id)
 

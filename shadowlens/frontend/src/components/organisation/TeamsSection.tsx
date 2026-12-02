@@ -19,7 +19,8 @@ type Props = { organisationId: number; teams: Team[]; isAdmin: boolean; onChange
 export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Props) {
   const [name, setName] = useState('')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [renaming, setRenaming] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
   const newInput = useRef<HTMLInputElement>(null)
@@ -27,7 +28,7 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
   async function add(event: React.FormEvent) {
     event.preventDefault()
     if (!cleanName(name)) return
-    setBusy(true); setError('')
+    setAdding(true); setError('')
     try {
       const created = await sendJson<Team>(`/organisations/${organisationId}/teams`, { method: 'POST', body: JSON.stringify({ name: cleanName(name) }) })
       toast(`${created.name} was added. Choose its members under Members.`)
@@ -37,7 +38,7 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
     } catch (err) {
       setError(errorText(err, 'The team could not be added'))
     } finally {
-      setBusy(false)
+      setAdding(false)
     }
   }
 
@@ -46,14 +47,14 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
   }
 
   function stopRename(team: Team) {
-    setEditing(null)
+    setEditing(null); setError('')
     focusLater(`rename-team-${team.id}`)
   }
 
   async function rename(event: React.FormEvent, team: Team) {
     event.preventDefault()
     if (!cleanName(draft) || cleanName(draft) === team.name) { stopRename(team); return }
-    setBusy(true); setError('')
+    setRenaming(true); setError('')
     try {
       const saved = await sendJson<Team>(`/organisations/${organisationId}/teams/${team.id}`, { method: 'PATCH', body: JSON.stringify({ name: cleanName(draft) }) })
       toast(`Renamed to ${saved.name}`)
@@ -62,7 +63,7 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
     } catch (err) {
       setError(errorText(err, 'The team could not be renamed'))
     } finally {
-      setBusy(false)
+      setRenaming(false)
     }
   }
 
@@ -86,7 +87,7 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
           <label htmlFor="new-team-name" className="text-sm font-bold text-ink">New team</label>
           <div className="flex flex-wrap gap-2">
             <Input ref={newInput} id="new-team-name" value={name} maxLength={60} onChange={event => setName(event.target.value)} placeholder="For example, Sales" aria-describedby="new-team-hint" className="h-9 min-w-0 flex-1 text-[15px]"/>
-            <Button type="submit" variant="secondary" disabled={busy || !cleanName(name)}><Plus aria-hidden="true"/>Add team</Button>
+            <Button type="submit" variant="secondary" disabled={adding || !cleanName(name)}><Plus aria-hidden="true"/>Add team</Button>
           </div>
           <p id="new-team-hint" className="text-sm text-muted-ink">1 to 60 characters, unique in this organisation.</p>
         </form>
@@ -101,7 +102,7 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
                   ? (
                     <form onSubmit={event => rename(event, team)} onKeyDown={event => { if (event.key === 'Escape') stopRename(team) }} className="flex min-w-0 flex-1 flex-wrap gap-2">
                       <Input autoFocus value={draft} maxLength={60} aria-label={`New name for ${team.name}`} onChange={event => setDraft(event.target.value)} className="h-9 min-w-0 flex-1 text-[15px]"/>
-                      <Button type="submit" variant="secondary" disabled={busy || !cleanName(draft)}>{busy ? 'Saving…' : 'Save'}</Button>
+                      <Button type="submit" variant="secondary" disabled={renaming || !cleanName(draft)}>{renaming ? 'Saving…' : 'Save'}</Button>
                       <Button type="button" variant="ghost" onClick={() => stopRename(team)}>Cancel</Button>
                     </form>
                   )

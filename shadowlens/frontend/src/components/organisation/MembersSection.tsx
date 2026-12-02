@@ -42,6 +42,8 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
   // The list is out of date (someone else removed a member): reload once the
   // dialog showing that error closes, not before, or the row and its dialog vanish.
   const stale = useRef(false)
+  // The member whose team is being saved: their select is locked until the list reloads.
+  const [savingTeam, setSavingTeam] = useState<number | null>(null)
 
   async function setRole(member: Member, role: Role) {
     setError('')
@@ -64,6 +66,7 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
   async function setTeam(member: Member, teamId: number | null) {
     if (teamId === (member.team_id ?? null)) return
     setError('')
+    setSavingTeam(member.user_id)
     try {
       await sendJson(`/organisations/${details.id}/members/${member.user_id}/team`, { method: 'PUT', body: JSON.stringify({ team_id: teamId }) })
       const team = teams.find(t => t.id === teamId)
@@ -71,6 +74,8 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
       await onChanged()
     } catch (err) {
       setError(errorText(err, 'The team could not be changed'))
+    } finally {
+      setSavingTeam(null)
     }
   }
 
@@ -114,7 +119,7 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
                   : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or leaving.</p>)}
               </div>
               {showTeams && (isAdmin
-                ? <TeamSelect value={member.team_id} teams={teams} label={`Team of ${name}`} onChange={teamId => void setTeam(member, teamId)}/>
+                ? <TeamSelect value={member.team_id} teams={teams} label={`Team of ${name}`} disabled={savingTeam === member.user_id} onChange={teamId => void setTeam(member, teamId)}/>
                 : <span className={member.team_name ? 'truncate text-[15px] text-ink' : 'text-[15px] text-muted-ink'}><span className="sr-only">Team: </span>{member.team_name ?? 'No team'}</span>)}
               {isAdmin && facts.canChangeRole
                 ? <RoleSelect id={roleId(member)} value={member.role} label={`Role of ${name}`} onChange={role => chooseRole(member, role)}/>

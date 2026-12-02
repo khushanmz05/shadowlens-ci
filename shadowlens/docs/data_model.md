@@ -134,6 +134,8 @@ A group of members inside an organisation, such as Sales (#56). Deleted with its
 
 A member's team in one organisation; at most one per member (`team_memberships`, primary key `user_id`, `organisation_id`). It references the organisation membership, so it goes when the member leaves, and the team, so it goes when the team is deleted. No row means "No team".
 
+`team_first_assignments` (`user_id`, `organisation_id`) records that a member has had a team in the organisation, so only their first team takes their earlier transcripts. `transcripts.team_id` and `team_memberships.team_id` are indexed.
+
 ### Retention change
 
 Records each change to an organisation's retention period (#58). Rows are deleted with the organisation; the author becomes `NULL` if their account is deleted.
