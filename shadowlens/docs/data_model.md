@@ -71,6 +71,7 @@ Represents a tenant or group that owns and manages transcripts.
 | `id` | Primary key |
 | `name` | Organisation name |
 | `created_at` | Creation timestamp |
+| `retention_days` | Days its conversation text is kept; `NULL` means the system default (#58, see `docs/retention.md`) |
 
 ### User
 
@@ -111,6 +112,23 @@ Two nullable foreign keys are added:
 - `uploaded_by_user_id`: the user who uploaded it.
 
 Both fields remain nullable to preserve existing records and support the current upload flow before authentication is implemented.
+
+Later additions:
+- `uploaded_by_api_key_id`: the API key a transcript was sent with (#60).
+- `external_id` and `source`: the sender's id, unique per organisation, and where the transcript came from (#61).
+- `content_purged_at`: when retention removed the conversation text (#17).
+
+### Retention change
+
+Records each change to an organisation's retention period (#58). Rows are deleted with the organisation; the author becomes `NULL` if their account is deleted.
+
+| Attribute | Purpose |
+|---|---|
+| `id` | Primary key |
+| `organisation_id` | Foreign key to `organisations.id` |
+| `changed_by_user_id` | Foreign key to `users.id`, nullable |
+| `changed_at` | When it changed |
+| `old_days`, `new_days` | The period before and after; `NULL` is the system default |
 
 ### Parsed entry
 

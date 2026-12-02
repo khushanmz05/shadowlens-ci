@@ -37,3 +37,13 @@ test('retentionLine: kept, removed, unknown', () => {
   )
   assert.equal(retentionLine(d({})), 'Retention dates unavailable')
 })
+
+test('retentionLine names the period and where it comes from (#58)', () => {
+  const kept = { content_expires_at: '2026-12-12T10:00:00+00:00', record_expires_at: '2027-11-12T10:00:00+00:00' }
+  assert.equal(retentionLine(d({ ...kept, retention_days: 7, retention_source: 'organisation' })),
+    'Conversation kept until 12 Dec 2026 (1 week, organisation policy) · findings until 12 Nov 2027')
+  assert.equal(retentionLine(d({ ...kept, retention_days: 30, retention_source: 'default' })),
+    'Conversation kept until 12 Dec 2026 (1 month, system default) · findings until 12 Nov 2027')
+  assert.equal(retentionLine(d({ ...kept, retention_days: 7, retention_source: 'user' })),
+    'Conversation kept until 12 Dec 2026 (1 week, personal setting) · findings until 12 Nov 2027')
+})

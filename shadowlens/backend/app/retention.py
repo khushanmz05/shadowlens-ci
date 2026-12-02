@@ -9,11 +9,16 @@ Two stages, following docs/legal_consent.md (most intrusive data goes first):
 2. Full deletion: after SHADOWLENS_FINDINGS_RETENTION_DAYS (default 365) the
    whole transcript record is deleted.
 
-The retention period is one of three presets. Each user can have their own
-preset (applied to transcripts linked to them through `uploaded_by_user_id`);
-everyone else gets SHADOWLENS_RETENTION_DEFAULT (default 1 month).
+Which content period applies (issue #58), see effective_period():
+- An organisation can set its own period in days, within platform bounds
+  (SHADOWLENS_ORG_RETENTION_MIN_DAYS to _MAX_DAYS, default 7 to 365).
+- A user can have a personal preset (applied to transcripts linked to them
+  through `uploaded_by_user_id`). It can only shorten the organisation's
+  period: the organisation, as data controller, sets the maximum.
+- With neither, SHADOWLENS_RETENTION_DEFAULT applies (default 1 month).
 """
 import datetime
+import logging
 import os
 
 PRESETS = {
@@ -41,7 +46,22 @@ def _positive_int_env(name: str, default: int) -> int:
     return value if value > 0 else default
 
 
+def org_bounds_from_env() -> tuple[int, int]:
+    """Allowed organisation periods; the defaults if the settings make no sense."""
+    low = _positive_int_env("SHADOWLENS_ORG_RETENTION_MIN_DAYS", 7)
+    high = _positive_int_env("SHADOWLENS_ORG_RETENTION_MAX_DAYS", 365)
+    return (low, high) if low <= high else (7, 365)
+
+
 DEFAULT_PRESET = _default_preset()
+ORG_MIN_DAYS, ORG_MAX_DAYS = org_bounds_from_env()
+if not ORG_MIN_DAYS <= PRESETS[DEFAULT_PRESET] <= ORG_MAX_DAYS:
+    logging.getLogger(__name__).warning(
+        "The system default retention (%s days) is outside the range organisations may choose (%s to %s days)",
+        PRESETS[DEFAULT_PRESET], ORG_MIN_DAYS, ORG_MAX_DAYS,
+    )
+# The periods the Organisation page offers; the API takes any whole number in range.
+ORG_CHOICES = (7, 14, 30, 90, 180, 365)
 FINDINGS_RETENTION_DAYS = _positive_int_env("SHADOWLENS_FINDINGS_RETENTION_DAYS", 365)
 PURGE_INTERVAL_HOURS = _positive_int_env("SHADOWLENS_PURGE_INTERVAL_HOURS", 24)
 
@@ -66,28 +86,58 @@ def effective_preset(user_preset: str | None) -> str:
     return user_preset if user_preset in PRESETS else DEFAULT_PRESET
 
 
-def content_retention_days(user_preset: str | None) -> int:
-    return PRESETS[effective_preset(user_preset)]
+def default_days() -> int:
+    return PRESETS[DEFAULT_PRESET]
 
 
-def record_retention_days(user_preset: str | None) -> int:
+def effective_period(user_preset: str | None, org_days: int | None) -> tuple[int, str]:
+    """(days, source): the shorter of the user's preset and the organisation's
+    setting; the system default when neither is set. Source is "user",
+    "organisation" or "default"."""
+    user_days = PRESETS.get(user_preset) if user_preset else None
+    if user_days is not None and (org_days is None or user_days < org_days):
+        return user_days, "user"
+    if org_days is not None:
+        return org_days, "organisation"
+    return default_days(), "default"
+
+
+def content_retention_days(user_preset: str | None, org_days: int | None = None) -> int:
+    return effective_period(user_preset, org_days)[0]
+
+
+def record_retention_days(user_preset: str | None, org_days: int | None = None) -> int:
     # A record is never deleted before its content would have been purged.
-    return max(FINDINGS_RETENTION_DAYS, content_retention_days(user_preset))
+    return max(FINDINGS_RETENTION_DAYS, content_retention_days(user_preset, org_days))
 
 
-def expiry_dates(uploaded_at: str | None, user_preset: str | None) -> dict:
+def expiry_dates(uploaded_at: str | None, user_preset: str | None, org_days: int | None = None) -> dict:
     """Return when a transcript's content and whole record expire (ISO strings)."""
     uploaded = parse_timestamp(uploaded_at)
     if uploaded is None:
         return {"content_expires_at": None, "record_expires_at": None}
     return {
         "content_expires_at": (
-            uploaded + datetime.timedelta(days=content_retention_days(user_preset))
+            uploaded + datetime.timedelta(days=content_retention_days(user_preset, org_days))
         ).isoformat(),
         "record_expires_at": (
-            uploaded + datetime.timedelta(days=record_retention_days(user_preset))
+            uploaded + datetime.timedelta(days=record_retention_days(user_preset, org_days))
         ).isoformat(),
     }
+
+
+def period_label(days: int) -> str:
+    """"1 week", "2 weeks", "1 month", "3 months", "1 year", else "45 days"."""
+    named = {7: "1 week", 14: "2 weeks", 30: "1 month", 90: "3 months", 180: "6 months", 365: "1 year"}
+    return named.get(days, f"{days} days")
+
+
+def org_choices() -> list[dict]:
+    return [
+        {"days": days, "label": period_label(days)}
+        for days in ORG_CHOICES
+        if ORG_MIN_DAYS <= days <= ORG_MAX_DAYS
+    ]
 
 
 def policy() -> dict:
