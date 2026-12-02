@@ -9,6 +9,7 @@ import DeleteSection from '@/components/organisation/DeleteSection'
 import InvitationsSection from '@/components/organisation/InvitationsSection'
 import MembersSection from '@/components/organisation/MembersSection'
 import RenameSection from '@/components/organisation/RenameSection'
+import RetentionSection from '@/components/organisation/RetentionSection'
 import { SectionError } from '@/components/organisation/Section'
 import { EmptyState, ErrorState } from '@/components/states'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -17,8 +18,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { sendJson } from '@/lib/api'
 import { headerLine, type Member, type OrganisationDetails, errorText } from '@/lib/organisation'
 
-// Organisation management (issues #55, #57, #60, #67): members and roles,
-// invitations, API keys, the name, and deleting it in a danger area. The backend
+// Organisation management (issues #55, #57, #58, #60, #67): members and roles,
+// data retention, invitations, API keys, the name, and deleting it in a danger area. The backend
 // enforces every rule (admin only, the last admin); this page hides what
 // cannot be done and says why.
 
@@ -101,6 +102,7 @@ export function OrganisationPage() {
       <PageHeader title={details.name} description={headerLine(details)}/>
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
       <MembersSection details={details} members={members} myId={user.id} onChanged={changed} onLeft={gone}/>
+      <RetentionSection key={details.id} organisationId={details.id}/>
       {isAdmin && <InvitationsSection key={details.id} organisationId={details.id} organisationName={details.name}/>}
       {isAdmin && <ApiKeysSection key={details.id} organisationId={details.id} organisationName={details.name}/>}
       {isAdmin && <RenameSection key={details.name} organisationId={details.id} name={details.name} onChanged={changed}/>}

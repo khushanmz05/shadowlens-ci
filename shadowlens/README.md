@@ -247,6 +247,7 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
 - `DELETE /api/transcripts/{id}` — delete a transcript and its findings
 - `GET /api/retention` — retention presets and periods
 - `POST /api/retention/purge` — apply the retention policy now
+- `GET` / `PUT /api/organisations/{id}/retention`, `GET …/retention/preview?days=N` — the organisation's retention policy (members read, admins change; see `docs/retention.md`)
 - `PUT /api/users/{id}/retention` — set a user's preset (`1_week`, `1_month`, `1_year`, or `null` for the default)
 - `GET /api/transcripts/{id}/report.pdf` — download one transcript report
 - `GET /api/reports/findings.pdf` — download the findings report
@@ -364,11 +365,15 @@ Docker). Which real sources could feed this endpoint next is compared in
 
 ### Data retention
 
-Conversation content is deleted after a retention period: 1 week, 1 month or
-1 year, set per user (default `SHADOWLENS_RETENTION_DEFAULT`, 1 month).
-Findings and metrics are kept until `SHADOWLENS_FINDINGS_RETENTION_DAYS`
-(default 365), then the whole record is deleted. The purge runs at startup
-and every `SHADOWLENS_PURGE_INTERVAL_HOURS` (default 24).
+Conversation content is deleted after a retention period. Each organisation
+sets its own on the Organisation page (Data retention), within
+`SHADOWLENS_ORG_RETENTION_MIN_DAYS` and `_MAX_DAYS` (default 7 to 365 days);
+a user's personal preset can only shorten it, and without either the system
+default applies (`SHADOWLENS_RETENTION_DEFAULT`, 1 month). Findings and
+metrics are kept until `SHADOWLENS_FINDINGS_RETENTION_DAYS` (default 365),
+then the whole record is deleted. The purge runs at startup and every
+`SHADOWLENS_PURGE_INTERVAL_HOURS` (default 24). Every change to an
+organisation's period is recorded. Details: [`docs/retention.md`](docs/retention.md).
 
 The interactive API documentation is available at
 `http://localhost:8000/docs` when the backend is running.
