@@ -1440,7 +1440,7 @@ def retention_history(organisation_id: int, limit: int = 20) -> list:
     try:
         rows = conn.execute(
             """
-            SELECT c.changed_at, COALESCE(u.display_name, u.email), c.old_days, c.new_days
+            SELECT c.id, c.changed_at, COALESCE(u.display_name, u.email), c.old_days, c.new_days
             FROM retention_changes AS c
             LEFT JOIN users AS u ON u.id = c.changed_by_user_id
             WHERE c.organisation_id = ?
@@ -1450,14 +1450,14 @@ def retention_history(organisation_id: int, limit: int = 20) -> list:
             (organisation_id, limit),
         ).fetchall()
         return [
-            dict(zip(("changed_at", "changed_by_name", "old_days", "new_days"), row))
+            dict(zip(("id", "changed_at", "changed_by_name", "old_days", "new_days"), row))
             for row in rows
         ]
     finally:
         conn.close()
 
 
-def count_content_purged_with(organisation_id: int, org_days: int, now=None) -> int:
+def count_content_purged_with(organisation_id: int, org_days: int | None, now=None) -> int:
     """How many of the organisation's transcripts would lose their content at
     the next purge if its period were `org_days` (user presets still apply)."""
     now = now or retention.now()

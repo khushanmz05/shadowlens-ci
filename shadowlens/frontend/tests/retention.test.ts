@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  changeLine, nextPurgeText, periodLabel, settingFromValue, settingLabel, settingOptions, settingValue, shortens, shortenWarning,
+  changeLine, nextPurgeText, periodLabel, settingFromValue, settingLabel, settingOptions, settingValue, deleteWarning,
   type OrganisationRetention,
 } from '../src/lib/retention.ts'
 
@@ -34,27 +34,20 @@ test('options: the default first, then the periods, with a custom value kept', (
     ['default', '7', '14', '30', '45', '90', '180', '365'])
 })
 
-test('shortens compares effective periods', () => {
-  assert.equal(shortens(policy(), 7), true)
-  assert.equal(shortens(policy(), 90), false)
-  assert.equal(shortens(policy(), null), false)
-  assert.equal(shortens(policy({ retention_days: 90, effective_days: 90, source: 'organisation' }), null), true)
-})
-
 test('next purge, in Paris time, or before the first run', () => {
   assert.equal(nextPurgeText(policy()), '3 Dec 2026 at 14:00')
   assert.equal(nextPurgeText(policy({ next_purge_at: null })), 'when ShadowLens next starts')
 })
 
-test('the warning names the count and what is kept', () => {
-  assert.equal(shortenWarning(policy(), 7, 12),
-    'The next purge, 3 Dec 2026 at 14:00, permanently deletes the conversation text of 12 transcripts. From then on, conversations are kept for 1 week. Findings and metrics are not affected.')
-  assert.match(shortenWarning(policy(), 7, 1), /of 1 transcript\./)
-  assert.match(shortenWarning(policy(), 7, 0), /^No conversation is old enough/)
+test('the warning names the count, the latest time and what is kept', () => {
+  assert.equal(deleteWarning(policy(), 7, 12),
+    "The next purge (by 3 Dec 2026 at 14:00 at the latest) permanently deletes the conversation text of 12 transcripts. From then on, conversations are kept for 1 week, or less where a member's personal setting is shorter. Findings and metrics are not affected.")
+  assert.match(deleteWarning(policy(), 7, 1), /of 1 transcript\./)
+  assert.match(deleteWarning(policy({ next_purge_at: null }), null, 2), /^The next purge \(when ShadowLens next starts\).*kept for the system default, 1 month,/)
 })
 
 test('a change in one line', () => {
-  assert.equal(changeLine({ changed_at: '2026-12-02T10:00:00+00:00', changed_by_name: 'Ana', old_days: null, new_days: 7 }, 30),
+  assert.equal(changeLine({ id: 1, changed_at: '2026-12-02T10:00:00+00:00', changed_by_name: 'Ana', old_days: null, new_days: 7 }, 30),
     '2 Dec 2026 · Ana: System default (1 month) → 1 week')
-  assert.match(changeLine({ changed_at: '2026-12-02T10:00:00+00:00', changed_by_name: null, old_days: 7, new_days: null }, 30), /A former member: 1 week → System default/)
+  assert.match(changeLine({ id: 2, changed_at: '2026-12-02T10:00:00+00:00', changed_by_name: null, old_days: 7, new_days: null }, 30), /A former member: 1 week → System default/)
 })

@@ -45,6 +45,15 @@ Issue #58 (part of #47, Epic 5). Today the content-retention period comes from a
      - the change history.
 9. **Docs:** a new `docs/retention.md` (the two stages, the order of precedence, organisation settings, the platform bounds, the schedule, history). The README "Data retention" section is updated and links to it. `docs/data_model.md` gets the new column and table.
 
+## Amendments after the review
+- The page asks the server for a preview on **every** change, and confirms whenever anything would be deleted. Before, it only did so when the period got shorter than the organisation's. A first period of 90 days could silently remove text that a member's 1-year preset kept.
+- The preview of "System default" counts with no organisation period, so longer presets are not capped. Going back to the default is always allowed, even outside the bounds.
+- The preview counts as of the next scheduled purge, not now.
+- The warning says "by … at the latest", because an admin can run the purge sooner.
+- History entries carry their id (React key). The purge time is recorded even after a failed run.
+- A startup warning appears when the system default is outside the organisation bounds.
+- Left as is: `POST /api/retention/purge` still purges every organisation (existing behaviour, #17). The transcript's `retention_preset` field is still the user's effective preset; the page uses `retention_days` and `retention_source`.
+
 ## Tests (TDD)
 - **`tests/test_org_retention.py` (new):**
   - Effective period:

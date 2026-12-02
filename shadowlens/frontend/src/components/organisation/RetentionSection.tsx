@@ -6,14 +6,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { sendJson } from '@/lib/api'
 import { errorText } from '@/lib/organisation'
 import {
-  changeLine, nextPurgeText, periodLabel, settingFromValue, settingLabel, settingOptions, settingValue, shortens, shortenWarning,
+  changeLine, nextPurgeText, periodLabel, settingFromValue, settingLabel, settingOptions, settingValue, deleteWarning,
   type OrganisationRetention,
 } from '@/lib/retention'
 import { Section, SectionError } from './Section'
 
 // Data retention per organisation (issue #58). Every member sees how long
 // conversations are kept and when the next purge runs; admins change the
-// period, with a warning before a shorter one deletes anything.
+// period, with a warning whenever a change deletes anything.
 
 const TERM = 'text-sm text-muted-ink'
 const VALUE = 'text-[15px] text-ink'
@@ -54,15 +54,15 @@ export function RetentionSection({ organisationId }: { organisationId: number })
     event.preventDefault()
     if (!policy) return
     setError('')
+    setBusy(true)
     try {
-      if (shortens(policy, next)) {
-        // Ask first: a shorter period deletes conversations at the next purge.
-        setBusy(true)
-        const preview = await sendJson<{ conversations_to_delete: number }>(
-          `/organisations/${organisationId}/retention/preview?days=${next ?? policy.default_days}`,
-        )
+      // Always ask the server: besides a shorter period, members whose
+      // personal setting is longer than the new period lose text too.
+      const query = next == null ? '' : `?days=${next}`
+      const preview = await sendJson<{ conversations_to_delete: number }>(`/organisations/${organisationId}/retention/preview${query}`)
+      if (preview.conversations_to_delete > 0) {
         setBusy(false)
-        setWarning(shortenWarning(policy, next, preview.conversations_to_delete))
+        setWarning(deleteWarning(policy, next, preview.conversations_to_delete))
         return
       }
       await save()
@@ -131,16 +131,16 @@ export function RetentionSection({ organisationId }: { organisationId: number })
         ? <p className="px-4 pt-1 pb-4 text-sm text-muted-ink">No changes yet: the system default has always applied.</p>
         : (
           <ul aria-label="Retention changes" className="grid gap-1 px-4 pt-2 pb-4">
-            {policy.history.map(change => <li key={change.changed_at} className="text-sm text-ink tabular-nums">{changeLine(change, policy.default_days)}</li>)}
+            {policy.history.map(change => <li key={change.id} className="text-sm text-ink tabular-nums">{changeLine(change, policy.default_days)}</li>)}
           </ul>
         )}
 
       <ConfirmDialog
         open={warning != null}
         onOpenChange={open => { if (!open) setWarning(null) }}
-        title={`Keep conversations for ${periodLabel(next ?? policy.default_days)}?`}
+        title="Delete conversations at the next purge?"
         description={warning}
-        confirmLabel={`Shorten to ${settingLabel(next, policy.default_days)}`}
+        confirmLabel={`Change to ${settingLabel(next, policy.default_days)}`}
         destructive
         onConfirm={async () => { await save(); setWarning(null) }}
       />

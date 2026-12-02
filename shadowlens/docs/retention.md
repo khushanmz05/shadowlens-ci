@@ -34,7 +34,8 @@ Transcripts sent through the ingestion API without a matching employee (#61) hav
 
 - **Who:** any member can see the policy, the next purge and the change history. Only organisation admins can change the period. API keys can do neither.
 - **Allowed values:** whole days from `SHADOWLENS_ORG_RETENTION_MIN_DAYS` (default 7) to `SHADOWLENS_ORG_RETENTION_MAX_DAYS` (default 365), or the system default. The page offers 1 week, 2 weeks, 1 month, 3 months, 6 months and 1 year within those bounds.
-- **Shortening:** the page first shows how many conversations the next purge will delete, and asks for confirmation. Lengthening the period does not bring back text that was already purged.
+- **Before a change deletes anything** the page shows how many conversations the next purge will delete, counted as of that purge, and asks for confirmation. This is not only about shortening: a member whose personal setting is longer than the new period (say 1 year, under a new 90-day period) loses text too. Lengthening the period does not bring back text that was already purged.
+- **The system default** is always allowed, even if the platform bounds have been changed so that it falls outside them (the backend logs a warning at startup when it does).
 - **History:** every change is recorded with who, when, and the old and new period (`retention_changes`). The last 20 are shown.
 
 API:
@@ -42,12 +43,12 @@ API:
 | Endpoint | Who | |
 |---|---|---|
 | `GET /api/organisations/{id}/retention` | members | policy, bounds, choices, last and next purge, history |
-| `GET /api/organisations/{id}/retention/preview?days=N` | admins | how many conversations the next purge would delete with N days |
+| `GET /api/organisations/{id}/retention/preview?days=N` | admins | how many conversations the next scheduled purge would delete with N days; without `days`, with the system default |
 | `PUT /api/organisations/{id}/retention` | admins | `{"retention_days": N}` or `null` for the system default |
 
 ## Schedule
 
-The purge runs when the backend starts and then every `SHADOWLENS_PURGE_INTERVAL_HOURS` (default 24). The time of the last scheduled run is stored, so the page can show the next one (last run + interval). Before the first run it says "when ShadowLens next starts". Admins can also run the purge at once with `POST /api/retention/purge`; that does not move the schedule.
+The purge runs when the backend starts and then every `SHADOWLENS_PURGE_INTERVAL_HOURS` (default 24). The time of the last scheduled run is stored, so the page can show the next one (last run + interval). Before the first run it says "when ShadowLens next starts". The time is recorded even when a run fails. Admins can also run the purge at once with `POST /api/retention/purge` (for every organisation); that does not move the schedule, which is why the page says "by … at the latest".
 
 ## Settings
 

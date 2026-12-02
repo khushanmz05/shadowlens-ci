@@ -264,3 +264,41 @@ def test_the_next_purge_follows_the_last_scheduled_run(world, monkeypatch):
     body = world["manager"].get(url(world)).json()
     assert datetime.datetime.fromisoformat(body["last_purge_at"]) == NOW
     assert datetime.datetime.fromisoformat(body["next_purge_at"]) == NOW + datetime.timedelta(hours=24)
+
+
+# --- after the review ----------------------------------------------------------------------
+
+def test_the_preview_counts_presets_longer_than_a_first_period(world):
+    # No organisation period yet: a 1-year preset keeps 100-day-old text.
+    long = _user("long@acme.test", "1_year")
+    _member(long, world["acme"])
+    transcript(world["acme"], 100, long)
+    assert world["admin"].get(url(world, tail="/preview?days=90")).json()["conversations_to_delete"] == 1
+
+
+def test_the_preview_of_the_system_default_leaves_presets_uncapped(world, monkeypatch):
+    set_days(world, 90)
+    long = _user("long@acme.test", "1_year")
+    _member(long, world["acme"])
+    transcript(world["acme"], 60, long)        # kept by the preset once the organisation has none
+    transcript(world["acme"], 40)              # no preset: 30-day default removes it
+    body = world["admin"].get(url(world, tail="/preview")).json()
+    assert body == {"days": None, "conversations_to_delete": 1}
+    # The default is always allowed, even outside the organisation bounds.
+    monkeypatch.setattr(retention, "ORG_MIN_DAYS", 60)
+    assert world["admin"].get(url(world, tail="/preview")).status_code == 200
+    assert set_days(world, None).status_code == 200
+
+
+def test_the_preview_counts_as_of_the_next_scheduled_purge(world, monkeypatch):
+    monkeypatch.setattr(retention, "PURGE_INTERVAL_HOURS", 24)
+    db_module.record_scheduled_purge(NOW)      # next purge in 24 hours
+    transcript(world["acme"], 6.5)             # past 7 days by then
+    assert world["admin"].get(url(world, tail="/preview?days=7")).json()["conversations_to_delete"] == 1
+
+
+def test_history_entries_have_ids(world):
+    set_days(world, 7)
+    set_days(world, 14)
+    ids = [h["id"] for h in world["admin"].get(url(world)).json()["history"]]
+    assert len(set(ids)) == 2

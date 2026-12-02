@@ -4,7 +4,7 @@
 import { shortDate } from './organisation.ts'
 import { parseServerTime } from './time.ts'
 
-export type RetentionChange = { changed_at: string; changed_by_name: string | null; old_days: number | null; new_days: number | null }
+export type RetentionChange = { id: number; changed_at: string; changed_by_name: string | null; old_days: number | null; new_days: number | null }
 export type OrganisationRetention = {
   retention_days: number | null; effective_days: number; source: 'organisation' | 'default'
   default_days: number; min_days: number; max_days: number; choices: { days: number; label: string }[]
@@ -36,11 +36,6 @@ export function settingOptions(policy: OrganisationRetention): { value: string; 
   return options
 }
 
-/** True when the new setting keeps conversations for less time than now. */
-export function shortens(policy: OrganisationRetention, next: number | null): boolean {
-  return (next ?? policy.default_days) < policy.effective_days
-}
-
 /** "3 Dec 2026 at 14:00", or how it is decided before the first run. */
 export function nextPurgeText(policy: OrganisationRetention): string {
   const next = parseServerTime(policy.next_purge_at)
@@ -49,12 +44,13 @@ export function nextPurgeText(policy: OrganisationRetention): string {
   return `${shortDate(policy.next_purge_at as string)} at ${time}`
 }
 
-/** The confirmation text before shortening the period. */
-export function shortenWarning(policy: OrganisationRetention, next: number | null, count: number): string {
-  const what = count === 0
-    ? 'No conversation is old enough to be deleted yet.'
-    : `The next purge, ${nextPurgeText(policy)}, permanently deletes the conversation text of ${count === 1 ? '1 transcript' : `${count} transcripts`}.`
-  return `${what} From then on, conversations are kept for ${periodLabel(next ?? policy.default_days)}. Findings and metrics are not affected.`
+/** The confirmation text when a change deletes conversations. Members whose
+ *  personal setting is longer are capped too, so even a longer period can. */
+export function deleteWarning(policy: OrganisationRetention, next: number | null, count: number): string {
+  const when = policy.next_purge_at ? `the next purge (by ${nextPurgeText(policy)} at the latest)` : `the next purge (${nextPurgeText(policy)})`
+  const what = count === 1 ? '1 transcript' : `${count} transcripts`
+  const kept = next == null ? `the system default, ${periodLabel(policy.default_days)}` : periodLabel(next)
+  return `${when[0].toUpperCase()}${when.slice(1)} permanently deletes the conversation text of ${what}. From then on, conversations are kept for ${kept}, or less where a member's personal setting is shorter. Findings and metrics are not affected.`
 }
 
 /** "2 Dec 2026 · Ana: System default (1 month) → 1 week" */

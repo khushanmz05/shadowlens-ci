@@ -18,6 +18,7 @@ Which content period applies (issue #58), see effective_period():
 - With neither, SHADOWLENS_RETENTION_DEFAULT applies (default 1 month).
 """
 import datetime
+import logging
 import os
 
 PRESETS = {
@@ -54,6 +55,11 @@ def org_bounds_from_env() -> tuple[int, int]:
 
 DEFAULT_PRESET = _default_preset()
 ORG_MIN_DAYS, ORG_MAX_DAYS = org_bounds_from_env()
+if not ORG_MIN_DAYS <= PRESETS[DEFAULT_PRESET] <= ORG_MAX_DAYS:
+    logging.getLogger(__name__).warning(
+        "The system default retention (%s days) is outside the range organisations may choose (%s to %s days)",
+        PRESETS[DEFAULT_PRESET], ORG_MIN_DAYS, ORG_MAX_DAYS,
+    )
 # The periods the Organisation page offers; the API takes any whole number in range.
 ORG_CHOICES = (7, 14, 30, 90, 180, 365)
 FINDINGS_RETENTION_DAYS = _positive_int_env("SHADOWLENS_FINDINGS_RETENTION_DAYS", 365)

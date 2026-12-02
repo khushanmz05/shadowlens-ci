@@ -52,11 +52,15 @@ async def _retention_loop():
         try:
             started = retention.now()
             result = await asyncio.to_thread(db.purge_expired, started)
-            # Shown as "last purge" and used for "next purge" (#58).
-            await asyncio.to_thread(db.record_scheduled_purge, started)
             logger.info("Retention purge: %s", result)
         except Exception:
             logger.exception("Retention purge failed")
+        try:
+            # The next run is this one plus the interval, shown on the
+            # Organisation page (#58). Recorded even after a failed run.
+            await asyncio.to_thread(db.record_scheduled_purge, started)
+        except Exception:
+            logger.exception("Could not record the purge time")
         await asyncio.sleep(retention.PURGE_INTERVAL_HOURS * 3600)
 
 
@@ -644,11 +648,16 @@ def _check_retention_days(days: int) -> None:
         )
 
 
+def _next_purge_at() -> datetime.datetime | None:
+    last_at = retention.parse_timestamp(db.last_scheduled_purge())
+    return last_at + datetime.timedelta(hours=retention.PURGE_INTERVAL_HOURS) if last_at else None
+
+
 def _organisation_retention(organisation_id: int, user: dict) -> dict:
     org_days = db.get_organisation_retention(organisation_id)
     effective, source = retention.effective_period(None, org_days)
-    last = db.last_scheduled_purge()
-    last_at = retention.parse_timestamp(last)
+    last_at = retention.parse_timestamp(db.last_scheduled_purge())
+    next_at = _next_purge_at()
     return {
         "retention_days": org_days,
         "effective_days": effective,
@@ -660,10 +669,7 @@ def _organisation_retention(organisation_id: int, user: dict) -> dict:
         "findings_retention_days": retention.FINDINGS_RETENTION_DAYS,
         "purge_interval_hours": retention.PURGE_INTERVAL_HOURS,
         "last_purge_at": last_at.isoformat() if last_at else None,
-        "next_purge_at": (
-            (last_at + datetime.timedelta(hours=retention.PURGE_INTERVAL_HOURS)).isoformat()
-            if last_at else None
-        ),
+        "next_purge_at": next_at.isoformat() if next_at else None,
         "history": db.retention_history(organisation_id),
         "can_change": access.can(user, organisation_id, access.MANAGE_RETENTION),
     }
@@ -679,13 +685,20 @@ def get_organisation_retention(organisation_id: int, user: dict = Depends(access
 
 @app.get("/api/organisations/{organisation_id}/retention/preview")
 def preview_organisation_retention(
-    organisation_id: int, days: int = Query(...), user: dict = Depends(access.current_user),
+    organisation_id: int, days: int | None = Query(None), user: dict = Depends(access.current_user),
 ):
-    """How many conversations the next purge would delete with this period."""
+    """How many conversations the next purge would delete with this period
+    (no `days`: the system default). User presets still apply, so choosing
+    any period can shorten it for members whose preset is longer."""
     access.require_member(user, organisation_id)
     access.require(user, organisation_id, access.MANAGE_RETENTION, "Only organisation admins can change retention")
-    _check_retention_days(days)
-    return {"days": days, "conversations_to_delete": db.count_content_purged_with(organisation_id, days)}
+    if days is not None:
+        _check_retention_days(days)
+    # Counted as of the next scheduled purge, when the deletion happens.
+    now = retention.now()
+    next_at = _next_purge_at()
+    at = next_at if next_at and next_at > now else now
+    return {"days": days, "conversations_to_delete": db.count_content_purged_with(organisation_id, days, at)}
 
 
 @app.put("/api/organisations/{organisation_id}/retention")
