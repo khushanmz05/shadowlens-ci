@@ -30,6 +30,9 @@ def _join(user_id, organisation_id, role):
         "INSERT INTO organisation_memberships (user_id, organisation_id, role) VALUES (?, ?, ?)",
         (user_id, organisation_id, role),
     )
+    if role == "manager":
+        # Team scope is tested in test_permissions.py; these managers see every team.
+        conn.execute("INSERT INTO member_permissions VALUES (?, ?, 'all_teams', 1)", (user_id, organisation_id))
     conn.commit()
     conn.close()
 
@@ -75,7 +78,9 @@ def test_any_user_can_create_an_organisation_and_becomes_admin(world):
     created = response.json()
     assert created["name"] == "New Co"
     me = manager.get("/api/auth/me").json()
-    assert {"organisation_id": created["id"], "organisation_name": "New Co", "role": "admin"} in me["memberships"]
+    assert (created["id"], "New Co", "admin") in [
+        (m["organisation_id"], m["organisation_name"], m["role"]) for m in me["memberships"]
+    ]
 
 
 @pytest.mark.parametrize("name", ["", "   ", "x" * 101])

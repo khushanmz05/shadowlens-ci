@@ -12,6 +12,7 @@ import os
 
 from . import invitations as invitation_rules
 from . import retention
+from . import access
 
 
 # Organisation that existing data and the first admin belong to by default.
@@ -331,7 +332,61 @@ def init_db():
                 applied_at TEXT NOT NULL
             )
         """)
+        # Permissions per member (issue #59): a manager's switches away from
+        # the defaults, their history, and the conversation access log.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS member_permissions (
+                user_id INTEGER NOT NULL,
+                organisation_id INTEGER NOT NULL,
+                permission TEXT NOT NULL,
+                granted INTEGER NOT NULL,
+                PRIMARY KEY (user_id, organisation_id, permission),
+                FOREIGN KEY (user_id, organisation_id)
+                    REFERENCES organisation_memberships(user_id, organisation_id)
+                    ON DELETE CASCADE
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS permission_changes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                organisation_id INTEGER NOT NULL,
+                member_user_id INTEGER,
+                member_name TEXT,
+                changed_by_user_id INTEGER,
+                changed_at TEXT NOT NULL,
+                permission TEXT NOT NULL,
+                granted INTEGER NOT NULL,
+                FOREIGN KEY (organisation_id) REFERENCES organisations(id) ON DELETE CASCADE,
+                FOREIGN KEY (member_user_id) REFERENCES users(id) ON DELETE SET NULL,
+                FOREIGN KEY (changed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS content_views (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                organisation_id INTEGER NOT NULL,
+                transcript_id INTEGER,
+                filename TEXT NOT NULL,
+                user_id INTEGER,
+                user_name TEXT,
+                viewed_at TEXT NOT NULL,
+                FOREIGN KEY (organisation_id) REFERENCES organisations(id) ON DELETE CASCADE,
+                FOREIGN KEY (transcript_id) REFERENCES transcripts(id) ON DELETE SET NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+            )
+        """)
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS content_views_organisation"
+            " ON content_views (organisation_id, viewed_at)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS content_views_transcript ON content_views (transcript_id)"
+        )
+
         _run_once(conn, "assign_unowned_transcripts_to_default_org", _assign_unowned_transcripts)
+        # Managers existing before #59 saw every team: they keep that until an
+        # admin switches it off. Managers added later start with their team.
+        _run_once(conn, "managers_keep_all_teams", _managers_keep_all_teams)
 
         conn.commit()
     except Exception:
@@ -341,6 +396,14 @@ def init_db():
         conn.close()
 
 
+
+
+def _managers_keep_all_teams(conn):
+    conn.execute(
+        "INSERT OR IGNORE INTO member_permissions (user_id, organisation_id, permission, granted)"
+        " SELECT user_id, organisation_id, 'all_teams', 1"
+        " FROM organisation_memberships WHERE role = 'manager'"
+    )
 
 
 def _run_once(conn, name, migration):
@@ -684,7 +747,7 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.content_purged_at, u.retention_preset, org.retention_days,
                    t.organisation_id, t.uploaded_by_user_id,
                    COALESCE(u.display_name, u.email, 'API key ' || k.name),
-                   t.uploaded_by_api_key_id
+                   t.uploaded_by_api_key_id, t.team_id
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
@@ -705,7 +768,7 @@ def get_transcript(transcript_id: int) -> dict | None:
             "raw_result", "usage_metrics",
             "content_purged_at", "retention_preset", "organisation_retention_days",
             "organisation_id", "uploaded_by_user_id", "uploaded_by_name",
-            "uploaded_by_api_key_id",
+            "uploaded_by_api_key_id", "team_id",
         ]
         record = dict(zip(columns, row))
         _attach_verdicts(conn, [record])
@@ -872,22 +935,31 @@ def get_user_profile(user_id: int) -> dict | None:
             return None
         memberships = conn.execute(
             """
-            SELECT m.organisation_id, o.name, m.role
+            SELECT m.organisation_id, o.name, m.role, tm.team_id, t.name
             FROM organisation_memberships AS m
             JOIN organisations AS o ON o.id = m.organisation_id
+            LEFT JOIN team_memberships AS tm
+                ON tm.user_id = m.user_id AND tm.organisation_id = m.organisation_id
+            LEFT JOIN teams AS t ON t.id = tm.team_id
             WHERE m.user_id = ?
             ORDER BY o.name, o.id
             """,
             (user_id,),
         ).fetchall()
+        overrides = _overrides(conn, "user_id = ?", (user_id,))
+        result = []
+        for m in memberships:
+            switches = overrides.get((user_id, m[0]), {})
+            result.append({
+                "organisation_id": m[0], "organisation_name": m[1], "role": m[2],
+                "team_id": m[3], "team_name": m[4], "overrides": switches,
+                "permissions": sorted(access.effective_permissions(m[2], switches)),
+            })
         return {
             "id": row[0],
             "email": row[1],
             "display_name": row[2],
-            "memberships": [
-                {"organisation_id": m[0], "organisation_name": m[1], "role": m[2]}
-                for m in memberships
-            ],
+            "memberships": result,
         }
     finally:
         conn.close()
@@ -1071,10 +1143,14 @@ def list_members(organisation_id: int) -> list:
             """,
             (organisation_id,),
         ).fetchall()
-        return [
+        overrides = _overrides(conn, "organisation_id = ?", (organisation_id,))
+        members = [
             dict(zip(("user_id", "email", "display_name", "role", "team_id", "team_name"), row))
             for row in rows
         ]
+        for member in members:
+            member["overrides"] = overrides.get((member["user_id"], organisation_id), {})
+        return members
     finally:
         conn.close()
 
@@ -1736,5 +1812,154 @@ def set_member_team(organisation_id: int, user_id: int, team_id: int | None) -> 
             )
         conn.commit()
         return True
+    finally:
+        conn.close()
+
+
+# --- permissions per member and the access log (issue #59) -------------------------
+
+def _overrides(conn, where: str, params: tuple) -> dict:
+    """{(user_id, organisation_id): {permission: granted}} for matching rows."""
+    result: dict = {}
+    for user_id, organisation_id, permission, granted in conn.execute(
+        f"SELECT user_id, organisation_id, permission, granted FROM member_permissions WHERE {where}",
+        params,
+    ):
+        result.setdefault((user_id, organisation_id), {})[permission] = bool(granted)
+    return result
+
+
+def set_member_permission(
+    organisation_id: int, user_id: int, permission: str, granted: bool, default: bool, changed_by: int,
+) -> bool:
+    """Switch one permission for a member and record it. Only differences
+    from the default are stored. False when nothing changes."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT granted FROM member_permissions"
+            " WHERE user_id = ? AND organisation_id = ? AND permission = ?",
+            (user_id, organisation_id, permission),
+        ).fetchone()
+        current = bool(row[0]) if row else default
+        if current == granted:
+            conn.rollback()
+            return False
+        if granted == default:
+            conn.execute(
+                "DELETE FROM member_permissions"
+                " WHERE user_id = ? AND organisation_id = ? AND permission = ?",
+                (user_id, organisation_id, permission),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO member_permissions (user_id, organisation_id, permission, granted)"
+                " VALUES (?, ?, ?, ?)"
+                " ON CONFLICT (user_id, organisation_id, permission)"
+                " DO UPDATE SET granted = excluded.granted",
+                (user_id, organisation_id, permission, int(granted)),
+            )
+        name = conn.execute(
+            "SELECT COALESCE(display_name, email) FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        conn.execute(
+            """
+            INSERT INTO permission_changes
+                (organisation_id, member_user_id, member_name, changed_by_user_id,
+                 changed_at, permission, granted)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (organisation_id, user_id, name[0] if name else None, changed_by,
+             _utc_now_iso(), permission, int(granted)),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def permission_history(organisation_id: int, user_id: int, limit: int = 20) -> list:
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            """
+            SELECT c.id, c.changed_at, COALESCE(u.display_name, u.email), c.permission, c.granted
+            FROM permission_changes AS c
+            LEFT JOIN users AS u ON u.id = c.changed_by_user_id
+            WHERE c.organisation_id = ? AND c.member_user_id = ?
+            ORDER BY c.changed_at DESC, c.id DESC
+            LIMIT ?
+            """,
+            (organisation_id, user_id, limit),
+        ).fetchall()
+        return [
+            {"id": r[0], "changed_at": r[1], "changed_by_name": r[2], "permission": r[3], "granted": bool(r[4])}
+            for r in rows
+        ]
+    finally:
+        conn.close()
+
+
+CONTENT_VIEW_REPEAT_MINUTES = 10
+
+
+def record_content_view(organisation_id: int, transcript_id: int, filename: str, user_id: int) -> bool:
+    """Record that a user was shown a conversation; a repeat by the same
+    person within CONTENT_VIEW_REPEAT_MINUTES counts once. True if recorded."""
+    now = _utc_now_iso()
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        last = conn.execute(
+            "SELECT viewed_at FROM content_views WHERE transcript_id = ? AND user_id = ?"
+            " ORDER BY id DESC LIMIT 1",
+            (transcript_id, user_id),
+        ).fetchone()
+        if last is not None:
+            gap = datetime.datetime.fromisoformat(now) - datetime.datetime.fromisoformat(last[0])
+            if gap < datetime.timedelta(minutes=CONTENT_VIEW_REPEAT_MINUTES):
+                conn.rollback()
+                return False
+        name = conn.execute(
+            "SELECT COALESCE(display_name, email) FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+        conn.execute(
+            "INSERT INTO content_views (organisation_id, transcript_id, filename, user_id, user_name, viewed_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (organisation_id, transcript_id, filename, user_id, name[0] if name else None, now),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def content_views(organisation_id: int, transcript_id: int | None = None, limit: int = 100) -> list:
+    """Conversation views, newest first. Names and file names are kept as they
+    were, so entries stay readable after an account or transcript is deleted."""
+    where = "v.organisation_id = ?"
+    params: list = [organisation_id]
+    if transcript_id is not None:
+        where += " AND v.transcript_id = ?"
+        params.append(transcript_id)
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            f"""
+            SELECT v.id, v.transcript_id, v.filename, v.user_id,
+                   COALESCE(u.display_name, u.email, v.user_name), v.viewed_at
+            FROM content_views AS v
+            LEFT JOIN users AS u ON u.id = v.user_id
+            WHERE {where}
+            ORDER BY v.viewed_at DESC, v.id DESC
+            LIMIT ?
+            """,
+            (*params, limit),
+        ).fetchall()
+        return [
+            dict(zip(("id", "transcript_id", "filename", "user_id", "user_name", "viewed_at"), row))
+            for row in rows
+        ]
     finally:
         conn.close()

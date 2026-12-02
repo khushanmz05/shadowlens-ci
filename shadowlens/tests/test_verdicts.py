@@ -130,6 +130,8 @@ class Api:
         self.__dict__.update(world)
         self.manager = _user("manager@acme.test", "Manager")
         _exec("INSERT INTO organisation_memberships VALUES (?, ?, 'manager')", self.manager, self.org)
+        # Team scope is tested in test_permissions.py; this manager sees every team.
+        _exec("INSERT INTO member_permissions VALUES (?, ?, 'all_teams', 1)", self.manager, self.org)
         self.outsider = _user("outsider@globex.test", "Outsider")
         self.globex = db.create_organisation("Globex", self.outsider)["id"]
         self.t_fraud = self.save("fraud.txt", result(privacy=0.05, category="fraud", illegal=0.91))
