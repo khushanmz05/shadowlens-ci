@@ -10,6 +10,7 @@ import TranscriptToolbar from '@/components/transcripts/TranscriptToolbar'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { getJson } from '@/lib/api'
 import { DEFAULT_PARAMS, filterTranscripts, paginate, parseListParams, sortTranscripts, toSearch, withChange, type ListParams, type SortKey } from '@/lib/transcriptList'
+import type { Team } from '@/lib/teams'
 import type { Transcript } from '@/lib/types'
 
 // Every transcript in the active organisation (issue #67, spec §8). Search,
@@ -23,6 +24,9 @@ function Transcripts() {
   const { search } = useLocation()
   const params = useMemo(() => parseListParams(searchParams), [searchParams])
   const [records, setRecords] = useState<Transcript[] | null>(null)
+  // Teams of the active organisation, for the Team filter (#56). If they
+  // cannot be loaded the filter is simply not offered.
+  const [teams, setTeams] = useState<Team[] | null>(null)
   const [error, setError] = useState('')
   const [now, setNow] = useState(() => new Date())
 
@@ -33,9 +37,19 @@ function Transcripts() {
     getJson<Transcript[]>('/transcripts')
       .then(items => { if (!cancelled) { setRecords(items); setNow(new Date()) } })
       .catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason)) })
+    getJson<Team[]>('/teams').then(items => { if (!cancelled) setTeams(items) }, () => { if (!cancelled) setTeams([]) })
     return () => { cancelled = true }
   }, [])
   useEffect(load, [load])
+
+  // A team in the URL that is not one of ours (deleted, or a link from
+  // another organisation) is dropped rather than shown as a bare id.
+  useEffect(() => {
+    if (teams && params.team && params.team !== 'none' && !teams.some(team => String(team.id) === params.team)) {
+      const next = withChange(params, { team: '' })
+      setSearchParams(toSearch(next), { replace: true })
+    }
+  }, [teams, params, setSearchParams])
 
   // Page changes add a history entry (Back returns to the previous page);
   // search, filter and sort changes replace the current one.
@@ -51,7 +65,7 @@ function Transcripts() {
   const onSort = (key: SortKey) => change(key === params.sort
     ? { dir: params.dir === 'asc' ? 'desc' : 'asc' }
     : { sort: key, dir: ASCENDING_FIRST.includes(key) ? 'asc' : 'desc' })
-  const clear = () => change({ q: DEFAULT_PARAMS.q, level: '', hazard: '', verdict: '', from: '', to: '' })
+  const clear = () => change({ q: DEFAULT_PARAMS.q, level: '', hazard: '', verdict: '', team: '', from: '', to: '' })
 
   return (
     <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
@@ -60,7 +74,7 @@ function Transcripts() {
         description={`Every analysed transcript in ${activeOrganisation?.organisation_name ?? 'this organisation'}`}
         actions={<Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>}
       />
-      <TranscriptToolbar params={params} onChange={change}/>
+      <TranscriptToolbar params={params} teams={teams ?? []} onChange={change}/>
       {/* Announces the result count after each search or filter change (WCAG 4.1.3). */}
       <p role="status" className="sr-only">{sorted && records?.length ? (sorted.length ? `${sorted.length} transcript${sorted.length === 1 ? '' : 's'}` : 'No transcripts match these filters') : ''}</p>
 

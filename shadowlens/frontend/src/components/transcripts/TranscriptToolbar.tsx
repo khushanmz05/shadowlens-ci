@@ -5,6 +5,7 @@ import { LEVEL_LABELS } from '@/components/LevelBadge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { teamFilterOptions, type Team } from '@/lib/teams'
 import { HAZARD_KEYS, activeFilterCount, type ListParams } from '@/lib/transcriptList'
 
 // Search and filters for the Transcripts list (issue #67): one toolbar, every
@@ -33,7 +34,7 @@ function Filter({ label, options, value, onChange }: { label: string; options: O
   )
 }
 
-export function TranscriptToolbar({ params, onChange }: { params: ListParams; onChange: (patch: Partial<ListParams>) => void }) {
+export function TranscriptToolbar({ params, teams, onChange }: { params: ListParams; teams: Team[]; onChange: (patch: Partial<ListParams>) => void }) {
   // Search is typed locally and written to the URL after a short pause.
   const [query, setQuery] = useState(params.q)
   const latest = useRef(params.q)
@@ -62,6 +63,8 @@ export function TranscriptToolbar({ params, onChange }: { params: ListParams; on
       <Filter label="Level" options={LEVEL_OPTIONS} value={params.level} onChange={level => onChange({ level: level as ListParams['level'] })}/>
       <Filter label="Hazard" options={HAZARD_OPTIONS} value={params.hazard} onChange={hazard => onChange({ hazard })}/>
       <Filter label="Verdict" options={VERDICT_OPTIONS} value={params.verdict} onChange={verdict => onChange({ verdict: verdict as ListParams['verdict'] })}/>
+      {/* Only once the organisation has teams (or a team is already chosen in the URL). */}
+      {(teams.length > 0 || params.team) && <Filter label="Team" options={teamFilterOptions(teams)} value={params.team} onChange={team => onChange({ team })}/>}
       <div className="flex w-full items-center gap-1.5 text-sm text-muted-ink sm:w-auto">
         <span aria-hidden="true">Received</span>
         <Input type="date" aria-label="Received from" value={params.from} max={params.to || undefined} onChange={event => onChange({ from: event.target.value })} className="h-9 min-w-0 flex-1 bg-surface text-[15px] tabular-nums sm:w-auto sm:flex-none"/>
@@ -69,7 +72,7 @@ export function TranscriptToolbar({ params, onChange }: { params: ListParams; on
         <Input type="date" aria-label="Received to" value={params.to} min={params.from || undefined} onChange={event => onChange({ to: event.target.value })} className="h-9 min-w-0 flex-1 bg-surface text-[15px] tabular-nums sm:w-auto sm:flex-none"/>
       </div>
       {active > 0 && (
-        <Button variant="ghost" onClick={() => onChange({ q: '', level: '', hazard: '', verdict: '', from: '', to: '' })}>
+        <Button variant="ghost" onClick={() => onChange({ q: '', level: '', hazard: '', verdict: '', team: '', from: '', to: '' })}>
           <X aria-hidden="true"/>Clear filters ({active})
         </Button>
       )}

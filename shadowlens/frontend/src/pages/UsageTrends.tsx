@@ -9,11 +9,11 @@ import TrendTable from '@/components/trends/TrendTable'
 import TrendToolbar from '@/components/trends/TrendToolbar'
 import { buttonVariants } from '@/components/ui/button'
 import { getJson } from '@/lib/api'
-import { fillPeriods, parseTrendParams, rangeLine, trendSearch, type TrendParams, type Trends } from '@/lib/trends'
+import { BREAKDOWN_LABELS, fillPeriods, parseTrendParams, rangeLine, trendSearch, type TrendParams, type Trends } from '@/lib/trends'
 
 // Usage quality over time in the active organisation (issue #67): counts, a
 // stacked bar per period with its table view, and an optional breakdown by
-// uploader. Bucket and breakdown live in the URL.
+// team (#56) or uploader. Bucket and breakdown live in the URL.
 
 const SECTION = 'overflow-hidden rounded-[10px] border border-hairline bg-surface'
 const SECTION_HEAD = 'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-b border-hairline px-4 py-3'
@@ -30,7 +30,7 @@ function UsageTrends() {
 
   useEffect(() => {
     let cancelled = false
-    const groupBy = params.breakdown === 'user' ? 'user' : 'none'
+    const groupBy = params.breakdown
     getJson<Trends>(`/trends/usage-quality?bucket=${params.bucket}&group_by=${groupBy}`)
       .then(data => { if (!cancelled) setSettled({ key: requestKey, data, error: '' }) })
       .catch(reason => { if (!cancelled) setSettled({ key: requestKey, data: null, error: reason instanceof Error ? reason.message : String(reason) }) })
@@ -99,17 +99,19 @@ function UsageTrends() {
               </section>
             )}
 
-            {params.breakdown === 'user' && data.breakdown && (
-              <section aria-labelledby="uploader-heading" className={SECTION}>
+            {params.breakdown !== 'none' && data.breakdown && (
+              <section aria-labelledby="breakdown-heading" className={SECTION}>
                 <div className={SECTION_HEAD}>
-                  <h2 id="uploader-heading" className="text-[17px] font-bold text-ink">By uploader</h2>
+                  <h2 id="breakdown-heading" className="text-[17px] font-bold text-ink">{BREAKDOWN_LABELS[params.breakdown]}</h2>
                   <p className="text-[13px] text-muted-ink">
-                    Whole range{data.breakdown.unassigned_transcripts > 0 && ` · ${plural(data.breakdown.unassigned_transcripts, 'transcript has', 'transcripts have')} no recorded uploader`}
+                    Whole range{data.breakdown.unassigned_transcripts > 0 && ` · ${plural(data.breakdown.unassigned_transcripts, 'transcript has', 'transcripts have')} ${params.breakdown === 'team' ? 'no team' : 'no recorded uploader'}`}
                   </p>
                 </div>
                 {data.breakdown.available
-                  ? <TrendTable label="Quality by uploader table" firstHeader="Uploader" levels={levels} rows={data.breakdown.groups}/>
-                  : <p className="px-4 py-4 text-muted-ink">No transcript in this organisation has a recorded uploader, so there is nothing to break down.</p>}
+                  ? <TrendTable label={params.breakdown === 'team' ? 'Quality by team table' : 'Quality by uploader table'} firstHeader={params.breakdown === 'team' ? 'Team' : 'Uploader'} levels={levels} rows={data.breakdown.groups}/>
+                  : <p className="px-4 py-4 text-pretty text-muted-ink">{params.breakdown === 'team'
+                    ? 'No transcript in this organisation belongs to a team yet. Admins create teams and put members in them on the Organisation page.'
+                    : 'No transcript in this organisation has a recorded uploader, so there is nothing to break down.'}</p>}
               </section>
             )}
           </div>

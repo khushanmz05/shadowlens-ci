@@ -10,6 +10,7 @@ import InvitationsSection from '@/components/organisation/InvitationsSection'
 import MembersSection from '@/components/organisation/MembersSection'
 import RenameSection from '@/components/organisation/RenameSection'
 import RetentionSection from '@/components/organisation/RetentionSection'
+import TeamsSection from '@/components/organisation/TeamsSection'
 import { SectionError } from '@/components/organisation/Section'
 import { EmptyState, ErrorState } from '@/components/states'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -17,9 +18,10 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sendJson } from '@/lib/api'
 import { headerLine, type Member, type OrganisationDetails, errorText } from '@/lib/organisation'
+import type { Team } from '@/lib/teams'
 
-// Organisation management (issues #55, #57, #58, #60, #67): members and roles,
-// data retention, invitations, API keys, the name, and deleting it in a danger area. The backend
+// Organisation management (issues #55, #56, #57, #58, #60, #67): members and
+// roles, teams, data retention, invitations, API keys, the name, and deleting it in a danger area. The backend
 // enforces every rule (admin only, the last admin); this page hides what
 // cannot be done and says why.
 
@@ -44,6 +46,7 @@ export function OrganisationPage() {
   const organisationId = activeOrganisation?.organisation_id
   const [details, setDetails] = useState<OrganisationDetails | null>(null)
   const [members, setMembers] = useState<Member[]>([])
+  const [teams, setTeams] = useState<Team[]>([])
   const [loadError, setLoadError] = useState('')
 
   const load = useCallback(() => {
@@ -51,8 +54,9 @@ export function OrganisationPage() {
     return Promise.all([
       sendJson<OrganisationDetails>(`/organisations/${organisationId}`),
       sendJson<Member[]>(`/organisations/${organisationId}/members`),
+      sendJson<Team[]>(`/organisations/${organisationId}/teams`),
     ]).then(
-      ([org, list]) => { setDetails(org); setMembers(list); setLoadError('') },
+      ([org, list, teamList]) => { setDetails(org); setMembers(list); setTeams(teamList); setLoadError('') },
       err => setLoadError(errorText(err, 'The organisation could not be loaded')),
     )
   }, [organisationId])
@@ -101,11 +105,13 @@ export function OrganisationPage() {
     <div className={PAGE}>
       <PageHeader title={details.name} description={headerLine(details)}/>
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
-      <MembersSection details={details} members={members} myId={user.id} onChanged={changed} onLeft={gone}/>
-      <RetentionSection key={details.id} organisationId={details.id}/>
-      {isAdmin && <InvitationsSection key={details.id} organisationId={details.id} organisationName={details.name}/>}
-      {isAdmin && <ApiKeysSection key={details.id} organisationId={details.id} organisationName={details.name}/>}
-      {isAdmin && <RenameSection key={details.name} organisationId={details.id} name={details.name} onChanged={changed}/>}
+      {/* Sections keyed by organisation remount when it changes; sibling keys must differ. */}
+      <MembersSection details={details} members={members} teams={teams} myId={user.id} onChanged={changed} onLeft={gone}/>
+      <TeamsSection key={`teams-${details.id}`} organisationId={details.id} teams={teams} isAdmin={isAdmin} onChanged={load}/>
+      <RetentionSection key={`retention-${details.id}`} organisationId={details.id}/>
+      {isAdmin && <InvitationsSection key={`invitations-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
+      {isAdmin && <ApiKeysSection key={`api-keys-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
+      {isAdmin && <RenameSection key={`name-${details.name}`} organisationId={details.id} name={details.name} onChanged={changed}/>}
       {isAdmin && <DeleteSection details={details} onDeleted={gone}/>}
     </div>
   )

@@ -257,6 +257,65 @@ def init_db():
             )
         """)
 
+        # Teams inside an organisation (issue #56). A member has at most one
+        # team per organisation; a transcript keeps the uploader's team at
+        # upload, so moving someone later does not rewrite past trends.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS teams (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                organisation_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (organisation_id)
+                    REFERENCES organisations(id) ON DELETE CASCADE
+            )
+        """)
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS teams_name"
+            " ON teams (organisation_id, name COLLATE NOCASE)"
+        )
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS team_memberships (
+                user_id INTEGER NOT NULL,
+                organisation_id INTEGER NOT NULL,
+                team_id INTEGER NOT NULL,
+                PRIMARY KEY (user_id, organisation_id),
+                FOREIGN KEY (user_id, organisation_id)
+                    REFERENCES organisation_memberships(user_id, organisation_id)
+                    ON DELETE CASCADE,
+                FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
+            )
+        """)
+        transcript_columns_now = {
+            row[1] for row in conn.execute("PRAGMA table_info(transcripts)").fetchall()
+        }
+        if "team_id" not in transcript_columns_now:
+            conn.execute(
+                "ALTER TABLE transcripts ADD COLUMN team_id INTEGER"
+                " REFERENCES teams(id) ON DELETE SET NULL"
+            )
+        conn.execute("CREATE INDEX IF NOT EXISTS transcripts_team ON transcripts (team_id)")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS team_memberships_team ON team_memberships (team_id)"
+        )
+        # Members who have had a team in an organisation: only a first team
+        # takes their older transcripts without one, so deleting a team and
+        # reassigning its members never rewrites their history.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS team_first_assignments (
+                user_id INTEGER NOT NULL,
+                organisation_id INTEGER NOT NULL,
+                PRIMARY KEY (user_id, organisation_id),
+                FOREIGN KEY (user_id, organisation_id)
+                    REFERENCES organisation_memberships(user_id, organisation_id)
+                    ON DELETE CASCADE
+            )
+        """)
+        conn.execute(
+            "INSERT OR IGNORE INTO team_first_assignments (user_id, organisation_id)"
+            " SELECT user_id, organisation_id FROM team_memberships"
+        )
+
         # Small key/value store for app state, such as when the scheduled
         # purge last ran, so the next run can be shown after a restart.
         conn.execute("""
@@ -386,8 +445,11 @@ def save_transcript(
                  privacy_leak_prob, illegal_request_category,
                  illegal_request_prob, usage_quality_label, classifier_used,
                  raw_result, organisation_id, uploaded_by_user_id,
-                 usage_metrics, uploaded_by_api_key_id, external_id, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 usage_metrics, uploaded_by_api_key_id, external_id, source,
+                 team_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    (SELECT team_id FROM team_memberships
+                     WHERE organisation_id = ? AND user_id = ?))
             """,
             (
                 filename,
@@ -410,6 +472,8 @@ def save_transcript(
                 uploaded_by_api_key_id,
                 external_id,
                 source,
+                organisation_id,
+                uploaded_by_user_id,
             ),
         )
         row_id = cur.lastrowid
@@ -458,11 +522,13 @@ def list_transcripts() -> list:
                    t.classifier_used, t.usage_metrics,
                    t.organisation_id, o.name,
                    t.uploaded_by_user_id,
-                   COALESCE(up.display_name, up.email, 'API key ' || k.name)
+                   COALESCE(up.display_name, up.email, 'API key ' || k.name),
+                   t.team_id, tm.name
             FROM transcripts AS t
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
             LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
             LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
+            LEFT JOIN teams AS tm ON tm.id = t.team_id
             ORDER BY t.id DESC
             """
         ).fetchall()
@@ -472,7 +538,7 @@ def list_transcripts() -> list:
             "privacy_leak_prob", "illegal_request_category",
             "illegal_request_prob", "usage_quality_label", "classifier_used",
             "usage_metrics", "organisation_id", "organisation_name",
-            "uploaded_by_user_id", "uploaded_by_name",
+            "uploaded_by_user_id", "uploaded_by_name", "team_id", "team_name",
         ]
 
         records = [dict(zip(cols, row)) for row in rows]
@@ -565,10 +631,12 @@ def list_usage_trend_records() -> list:
             """
             SELECT t.id, t.uploaded_at, t.usage_quality_label,
                    t.organisation_id, o.name,
-                   t.uploaded_by_user_id, u.display_name, u.email
+                   t.uploaded_by_user_id, u.display_name, u.email,
+                   t.team_id, tm.name
             FROM transcripts AS t
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
+            LEFT JOIN teams AS tm ON tm.id = t.team_id
             ORDER BY t.uploaded_at, t.id
             """
         ).fetchall()
@@ -582,6 +650,8 @@ def list_usage_trend_records() -> list:
             "uploaded_by_user_id",
             "user_display_name",
             "user_email",
+            "team_id",
+            "team_name",
         ]
         return [dict(zip(columns, row)) for row in rows]
     finally:
@@ -990,16 +1060,20 @@ def list_members(organisation_id: int) -> list:
     try:
         rows = conn.execute(
             """
-            SELECT u.id, u.email, u.display_name, m.role
+            SELECT u.id, u.email, u.display_name, m.role, tm.team_id, t.name
             FROM organisation_memberships AS m
             JOIN users AS u ON u.id = m.user_id
+            LEFT JOIN team_memberships AS tm
+                ON tm.user_id = m.user_id AND tm.organisation_id = m.organisation_id
+            LEFT JOIN teams AS t ON t.id = tm.team_id
             WHERE m.organisation_id = ?
             ORDER BY m.role, lower(coalesce(u.display_name, u.email)), u.id
             """,
             (organisation_id,),
         ).fetchall()
         return [
-            dict(zip(("user_id", "email", "display_name", "role"), row)) for row in rows
+            dict(zip(("user_id", "email", "display_name", "role", "team_id", "team_name"), row))
+            for row in rows
         ]
     finally:
         conn.close()
@@ -1502,5 +1576,165 @@ def last_scheduled_purge() -> str | None:
             "SELECT value FROM app_state WHERE key = 'last_scheduled_purge_at'"
         ).fetchone()
         return row[0] if row else None
+    finally:
+        conn.close()
+
+
+# --- teams (issue #56) ------------------------------------------------------------
+
+class DuplicateTeamName(Exception):
+    """Another team of the organisation already has this name (case ignored)."""
+
+
+class TeamNotFound(Exception):
+    """No such team in this organisation."""
+
+
+def _check_team_name_free(conn, organisation_id: int, name: str, except_id: int | None = None) -> None:
+    # Python's casefold also folds non-ASCII ("Équipe", "straße"), which
+    # SQLite's NOCASE index does not.
+    folded = name.casefold()
+    for team_id, existing in conn.execute(
+        "SELECT id, name FROM teams WHERE organisation_id = ?", (organisation_id,)
+    ):
+        if team_id != except_id and existing.casefold() == folded:
+            raise DuplicateTeamName(name)
+
+
+def _is_unique_violation(error: sqlite3.IntegrityError) -> bool:
+    return "UNIQUE" in str(error)
+
+
+_TEAM_SELECT = """
+    SELECT t.id, t.organisation_id, t.name, t.created_at,
+           (SELECT COUNT(*) FROM team_memberships WHERE team_id = t.id),
+           (SELECT COUNT(*) FROM transcripts WHERE team_id = t.id)
+    FROM teams AS t
+"""
+_TEAM_COLUMNS = ("id", "organisation_id", "name", "created_at", "member_count", "transcript_count")
+
+
+def list_teams(organisation_ids) -> list:
+    ids = list(organisation_ids)
+    if not ids:
+        return []
+    conn = get_conn()
+    try:
+        rows = conn.execute(
+            _TEAM_SELECT
+            + f" WHERE t.organisation_id IN ({', '.join('?' * len(ids))})"
+            " ORDER BY lower(t.name), t.id",
+            ids,
+        ).fetchall()
+        return [dict(zip(_TEAM_COLUMNS, row)) for row in rows]
+    finally:
+        conn.close()
+
+
+def get_team(team_id: int) -> dict | None:
+    conn = get_conn()
+    try:
+        row = conn.execute(_TEAM_SELECT + " WHERE t.id = ?", (team_id,)).fetchone()
+        return dict(zip(_TEAM_COLUMNS, row)) if row else None
+    finally:
+        conn.close()
+
+
+def create_team(organisation_id: int, name: str) -> dict:
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        _check_team_name_free(conn, organisation_id, name)
+        cur = conn.execute(
+            "INSERT INTO teams (organisation_id, name, created_at) VALUES (?, ?, ?)",
+            (organisation_id, name, _utc_now_iso()),
+        )
+        conn.commit()
+        team_id = cur.lastrowid
+    except sqlite3.IntegrityError as error:
+        conn.rollback()
+        if _is_unique_violation(error):
+            raise DuplicateTeamName(name) from None
+        raise
+    finally:
+        conn.close()
+    return get_team(team_id)
+
+
+def rename_team(team_id: int, name: str) -> dict | None:
+    """The renamed team, or None if it no longer exists."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT organisation_id FROM teams WHERE id = ?", (team_id,)).fetchone()
+        if row is None:
+            conn.rollback()
+            return None
+        _check_team_name_free(conn, row[0], name, except_id=team_id)
+        conn.execute("UPDATE teams SET name = ? WHERE id = ?", (name, team_id))
+        conn.commit()
+    except sqlite3.IntegrityError as error:
+        conn.rollback()
+        if _is_unique_violation(error):
+            raise DuplicateTeamName(name) from None
+        raise
+    finally:
+        conn.close()
+    return get_team(team_id)
+
+
+def delete_team(team_id: int) -> None:
+    """Members and transcripts of the team are left with no team."""
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM teams WHERE id = ?", (team_id,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def set_member_team(organisation_id: int, user_id: int, team_id: int | None) -> bool:
+    """Put a member in a team, or in none. False if they are not a member;
+    TeamNotFound if the team is not one of the organisation's (checked inside
+    the write, so a team deleted meanwhile is refused cleanly). A member's
+    first team in the organisation also takes their transcripts there that
+    have no team; later moves never change stored transcripts."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if _member_role(conn, organisation_id, user_id) is None:
+            conn.rollback()
+            return False
+        if team_id is None:
+            conn.execute(
+                "DELETE FROM team_memberships WHERE organisation_id = ? AND user_id = ?",
+                (organisation_id, user_id),
+            )
+            conn.commit()
+            return True
+        owner = conn.execute("SELECT organisation_id FROM teams WHERE id = ?", (team_id,)).fetchone()
+        if owner is None or owner[0] != organisation_id:
+            conn.rollback()
+            raise TeamNotFound(team_id)
+        conn.execute(
+            """
+            INSERT INTO team_memberships (user_id, organisation_id, team_id)
+            VALUES (?, ?, ?)
+            ON CONFLICT (user_id, organisation_id) DO UPDATE SET team_id = excluded.team_id
+            """,
+            (user_id, organisation_id, team_id),
+        )
+        first = conn.execute(
+            "INSERT OR IGNORE INTO team_first_assignments (user_id, organisation_id) VALUES (?, ?)",
+            (user_id, organisation_id),
+        ).rowcount == 1
+        if first:
+            conn.execute(
+                "UPDATE transcripts SET team_id = ?"
+                " WHERE organisation_id = ? AND uploaded_by_user_id = ? AND team_id IS NULL",
+                (team_id, organisation_id, user_id),
+            )
+        conn.commit()
+        return True
     finally:
         conn.close()

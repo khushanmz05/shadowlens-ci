@@ -414,6 +414,19 @@ def upload_limits():
     return validation.limits()
 
 
+def _check_team_in_view(team: str | None, user: dict) -> None:
+    """A numeric team filter must name a team of an organisation in view, so
+    the filter never confirms or reaches another customer's teams."""
+    try:
+        value = filters.normalise_team(team)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
+    if isinstance(value, int):
+        found = db.get_team(value)
+        if found is None or found["organisation_id"] not in access.visible_organisation_ids(user):
+            raise HTTPException(404, "Team not found")
+
+
 @app.get("/api/transcripts")
 def list_transcripts(
     from_: str | None = Query(None, alias="from"),
@@ -429,9 +442,10 @@ def list_transcripts(
     severity, team, category, verdict, and `needs_attention` (flagged or
     needs-review transcripts without a verdict yet).
 
-    `team` takes an organisation id, or `none` for transcripts not linked to
-    any organisation.
+    `team` takes a team id of an organisation in view, or `none` for
+    transcripts with no team. Any other team id is 404 (#56).
     """
+    _check_team_in_view(team, user)
     records = _filtered(
         access.scope(db.list_transcripts(), user), from_, to, severity, team, category
     )
@@ -440,8 +454,8 @@ def list_transcripts(
 
 @app.get("/api/organisations")
 def list_organisations(user: dict = Depends(access.current_user)):
-    """The organisations in scope (the active one, or all of the user's), for
-    the team filter dropdown. The organisation switcher uses /api/auth/me."""
+    """The organisations in scope (the active one, or all of the user's).
+    The organisation switcher uses /api/auth/me; teams are /api/teams."""
     allowed = access.visible_organisation_ids(user)
     return [org for org in db.list_organisations() if org["id"] in allowed]
 
@@ -524,6 +538,95 @@ def set_member_role(
         changed = db.set_member_role(organisation_id, member_id, body.role)
     except db.LastAdminError as error:
         raise HTTPException(409, str(error))
+    if not changed:
+        raise HTTPException(404, "Member not found")
+    return db.list_members(organisation_id)
+
+
+# --- teams (issue #56) ------------------------------------------------------------
+
+class TeamName(BaseModel):
+    name: str
+
+
+class MemberTeam(BaseModel):
+    team_id: StrictInt | None
+
+
+def _clean_team_name(name: str) -> str:
+    cleaned = " ".join(name.split())
+    if not 1 <= len(cleaned) <= 60:
+        raise HTTPException(422, "Team name must be 1 to 60 characters")
+    return cleaned
+
+
+def _team_of(organisation_id: int, team_id: int) -> dict:
+    team = db.get_team(team_id)
+    if team is None or team["organisation_id"] != organisation_id:
+        raise HTTPException(404, "Team not found")
+    return team
+
+
+@app.get("/api/teams")
+def list_teams_in_view(user: dict = Depends(access.current_user)):
+    """Teams of the organisations in view (the active one), for filters."""
+    return db.list_teams(access.visible_organisation_ids(user))
+
+
+@app.get("/api/organisations/{organisation_id}/teams")
+def list_teams(organisation_id: int, user: dict = Depends(access.current_user)):
+    """An organisation's teams with their member and transcript counts; any member may read them."""
+    access.require_member(user, organisation_id)
+    return db.list_teams([organisation_id])
+
+
+@app.post("/api/organisations/{organisation_id}/teams", status_code=201)
+def create_team(organisation_id: int, body: TeamName, user: dict = Depends(access.current_user)):
+    _require_organisation_admin(user, organisation_id)
+    name = _clean_team_name(body.name)
+    try:
+        return db.create_team(organisation_id, name)
+    except db.DuplicateTeamName:
+        raise HTTPException(409, f"A team called {name} already exists")
+
+
+@app.patch("/api/organisations/{organisation_id}/teams/{team_id}")
+def rename_team(
+    organisation_id: int, team_id: int, body: TeamName, user: dict = Depends(access.current_user),
+):
+    _require_organisation_admin(user, organisation_id)
+    _team_of(organisation_id, team_id)
+    name = _clean_team_name(body.name)
+    try:
+        renamed = db.rename_team(team_id, name)
+    except db.DuplicateTeamName:
+        raise HTTPException(409, f"A team called {name} already exists")
+    if renamed is None:
+        raise HTTPException(404, "Team not found")
+    return renamed
+
+
+@app.delete("/api/organisations/{organisation_id}/teams/{team_id}", status_code=204)
+def delete_team(organisation_id: int, team_id: int, user: dict = Depends(access.current_user)):
+    """Its members and transcripts are left with no team."""
+    _require_organisation_admin(user, organisation_id)
+    _team_of(organisation_id, team_id)
+    db.delete_team(team_id)
+    return Response(status_code=204)
+
+
+@app.put("/api/organisations/{organisation_id}/members/{member_id}/team")
+def set_member_team(
+    organisation_id: int, member_id: int, body: MemberTeam, user: dict = Depends(access.current_user),
+):
+    """Put a member in one of the organisation's teams, or in none (null)."""
+    _require_organisation_admin(user, organisation_id)
+    if body.team_id is not None:
+        _team_of(organisation_id, body.team_id)
+    try:
+        changed = db.set_member_team(organisation_id, member_id, body.team_id)
+    except db.TeamNotFound:
+        raise HTTPException(404, "Team not found")
     if not changed:
         raise HTTPException(404, "Member not found")
     return db.list_members(organisation_id)

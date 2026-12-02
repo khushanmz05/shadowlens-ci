@@ -18,17 +18,20 @@ GET /api/transcripts?from=2026-05-01&to=2026-05-31&severity=flagged&team=none&ca
 | `from` | `YYYY-MM-DD` | Inclusive lower bound on `uploaded_at` |
 | `to` | `YYYY-MM-DD` | Inclusive upper bound on `uploaded_at` |
 | `severity` | `flagged`, `needs_review`, `cleared` | Privacy-leak confidence zone |
-| `team` | organisation id, or `none` | Team link; `none` selects unassigned transcripts |
+| `team` | team id, or `none` | The transcript's team (#56); `none` selects transcripts with no team |
 | `category` | `none`, `fraud`, `illegal_content`, `policy_violation`, `other` | Illegal-request classification |
 
 Invalid values return `422`: an unknown severity or category, a date that is
 not `YYYY-MM-DD`, a non-numeric team id, or a `from` date after the `to`
-date. Unset parameters are ignored, so an empty query returns everything.
+date. A team id that is not a team of an organisation in view returns `404`,
+so the filter never reaches or confirms another organisation's teams. Unset
+parameters are ignored, so an empty query returns everything.
 
-A related endpoint lists all known teams for the dashboard's dropdown:
+A related endpoint lists the teams of the organisations in view (the active
+one) for the dropdown:
 
 ```
-GET /api/organisations   →  [{"id": 1, "name": "Support"}, ...]
+GET /api/teams   →  [{"id": 3, "organisation_id": 1, "name": "Sales", "member_count": 4, "transcript_count": 12, ...}]
 ```
 
 ## Severity is the privacy zone
@@ -45,20 +48,30 @@ rather than inventing a new scale:
 A transcript with no stored probability belongs to no zone and matches no
 severity filter — it is unknown, not clear.
 
-## Team filtering before authentication
+## Teams (issue #56)
 
-Transcripts only get an `organisation_id` when the upload flow sets one,
-and that does not happen until access control (issue #18) exists. The team
-filter therefore degrades gracefully:
+A team is a group of members inside an organisation (Sales, Engineering),
+not an organisation. Before #56 the filter took an organisation id; with
+organisations now separate customers, that would have meant "look at
+another customer".
 
-* Every transcript is currently "no team (unassigned)", so `team=none`
-  selects all of them and a specific team id selects none.
-* The dropdown always offers *No team (unassigned)*; real teams appear in
-  the list as organisations are created.
-* The UI shows a hint explaining this instead of looking broken.
-
-This mirrors how the trends view (issue #12) reports breakdowns as
-unavailable when the links are missing.
+* Admins create teams on the Organisation page and put each member in at
+  most one.
+* A transcript keeps the team its uploader was in **at upload** (stored in
+  `transcripts.team_id`), so moving someone later does not rewrite past
+  data. A member's **first** team in the organisation also takes their
+  earlier transcripts there that have no team, so existing data is grouped
+  straight away. Later changes never touch stored transcripts: after a team
+  is deleted, or while someone had no team, their transcripts stay without
+  one even if they join another team.
+* Team names are unique per organisation, ignoring case, including accents
+  and other non-ASCII letters ("Équipe" and "équipe" are the same).
+* When several organisations are in view (API clients without the
+  `X-Organisation-Id` header), the trends breakdown labels each team with
+  its organisation ("Acme / Sales").
+* Transcripts without an uploader (API keys with no matched employee) and
+  those uploaded before their uploader had a team have no team.
+* Deleting a team leaves its members and transcripts with no team.
 
 ## Filtering is derived, not stored
 
@@ -70,15 +83,15 @@ threshold documentation.
 
 ## Frontend
 
-A shared `FilterBar` component (`frontend/src/components/FilterBar.tsx`)
-renders date pickers, the severity/category/team selects, a "Clear (n)"
-button, and the team hint. The Transcripts and Incidents pages re-fetch
-from the API whenever a filter changes; the filename search on the
-Transcripts page still runs client-side on top of the filtered result.
+The Transcripts page filters the loaded list in the browser: search, level,
+hazard, verdict, team and received dates, all kept in the URL
+(`frontend/src/lib/transcriptList.ts`). The Team filter appears once the
+organisation has teams. Each row shows the uploader's team at upload next to
+their name.
 
-Empty results while filters are active show a dedicated "No records match
-these filters" state with a clear button, so an over-narrow filter is never
-confused with an empty database.
+Empty results while filters are active show a dedicated "No transcripts
+match these filters" state with a clear button, so an over-narrow filter is
+never confused with an empty database.
 
 ## Tests
 
@@ -86,3 +99,5 @@ confused with an empty database.
 authoritative flag column), inclusive date bounds, undated-record handling,
 invalid/inverted date rejection, category and team selection (including
 `none`), filter combinations, the `422` responses, and the organisations endpoint.
+`tests/test_teams.py` covers teams, members' teams, the team at upload, the
+`404` for teams outside the organisation in view, and the trends by team.

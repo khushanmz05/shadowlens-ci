@@ -14,7 +14,7 @@ of the system already speaks:
   * Date bounds are inclusive and applied to `uploaded_at`. Records with a
     missing or unparseable upload date never match a date range, same rule
     as the trends view (missing data is not zero).
-  * `team` is the transcript's organisation id. `category` filters the
+  * `team` is the transcript's team id (#56), or `none` for no team. `category` filters the
     illegal-request classification, where `none` means "no illegal request".
 
 The functions here are pure: records go in, a filtered list comes out, and
@@ -121,11 +121,7 @@ def normalise_category(value) -> str | None:
 
 
 def normalise_team(value) -> int | str | None:
-    """Accept an organisation id, or the literal 'none' for unassigned records.
-
-    Transcripts stay unassigned until authentication (issue #18) populates the
-    organisation link, so the UI needs a way to select that state explicitly.
-    """
+    """Accept a team id, or the literal 'none' for transcripts with no team."""
     if value is None:
         return None
     if isinstance(value, int):
@@ -139,7 +135,7 @@ def normalise_team(value) -> int | str | None:
         return int(text)
     except ValueError:
         raise ValueError(
-            f"Unknown team {value!r}. Expected an organisation id or 'none'."
+            f"Unknown team {value!r}. Expected a team id or 'none'."
         )
 
 
@@ -192,11 +188,11 @@ def apply_filters(
                 continue
 
         if team_value is not None:
-            organisation_id = record.get("organisation_id")
+            team_id = record.get("team_id")
             if team_value == "none":
-                if organisation_id is not None:
+                if team_id is not None:
                     continue
-            elif organisation_id != team_value:
+            elif team_id != team_value:
                 continue
 
         if from_bound is not None or to_bound is not None:

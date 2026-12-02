@@ -15,7 +15,7 @@ GET /api/trends/usage-quality?bucket=month&group_by=team
 | Parameter | Values | Default | Meaning |
 |---|---|---|---|
 | `bucket` | `day`, `week`, `month` | `month` | Time bucket size. Weeks start on Monday. |
-| `group_by` | `none`, `team`, `organisation`, `user` | `none` | Optional breakdown. `organisation` is an alias for `team`. |
+| `group_by` | `none`, `team`, `organisation`, `user` | `none` | Optional breakdown: by team inside the organisation (#56), by organisation (useful when several are in view), or by uploader. |
 
 An unknown value returns `422`.
 
@@ -25,7 +25,8 @@ An unknown value returns `422`.
 |---|---|
 | `transcripts.uploaded_at` | Places a transcript in a time bucket |
 | `transcripts.usage_quality_label` | The stored classification (`poor` … `excellent`) |
-| `transcripts.organisation_id` | Team breakdown |
+| `transcripts.team_id` | Team breakdown (the uploader's team at upload, #56) |
+| `transcripts.organisation_id` | Organisation breakdown |
 | `transcripts.uploaded_by_user_id` | User breakdown |
 
 Labels are mapped to a 1–5 score: `poor` 1, `weak` 2, `adequate` 3, `good` 4,
@@ -36,7 +37,7 @@ Labels are mapped to a 1–5 score: `poor` 1, `weak` 2, `adequate` 3, `good` 4,
 ```jsonc
 {
   "bucket": "month",
-  "group_by": "team",              // "team", "user", or null
+  "group_by": "team",              // "team", "organisation", "user", or null
   "quality_levels": ["poor", "weak", "adequate", "good", "excellent"],
   "score_scale": { "min": 1, "max": 5, "levels": { "poor": 1, "...": 0 } },
   "summary": {
@@ -102,9 +103,9 @@ never scored as `poor` and never drags an average down.
 
 ## Breakdown availability
 
-Team and user breakdowns depend on the `organisation_id` and
-`uploaded_by_user_id` links from the data model. Both are nullable, and the
-current upload flow does not set them, so in practice:
+Breakdowns depend on the `team_id`, `organisation_id` and
+`uploaded_by_user_id` links from the data model. All are nullable (a
+transcript has no team until its uploader is in one), so:
 
 * `available: false` and a `reason` string when no transcript carries that
   link, or

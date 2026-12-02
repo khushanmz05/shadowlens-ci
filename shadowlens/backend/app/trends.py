@@ -33,9 +33,8 @@ _MONTHS = (
 def normalise_group_by(group_by: str | None) -> str | None:
     """Return the canonical grouping name, or None for no grouping.
 
-    `organisation` and `team` are treated as the same thing: the data model
-    links transcripts to an organisation, which the dashboard presents as a
-    team.
+    `team` groups by the teams inside an organisation (#56); `organisation`
+    groups by organisation, which matters when several are in view.
     """
     if group_by is None:
         return None
@@ -43,8 +42,10 @@ def normalise_group_by(group_by: str | None) -> str | None:
     value = str(group_by).strip().lower()
     if value in ("", "none"):
         return None
-    if value in ("team", "organisation", "organization"):
+    if value == "team":
         return "team"
+    if value in ("organisation", "organization"):
+        return "organisation"
     if value == "user":
         return "user"
     raise ValueError(
@@ -221,6 +222,10 @@ def _aggregate(records: list[dict], bucket: str) -> dict:
 
 def _group_identity(record: dict, group_by: str):
     if group_by == "team":
+        group_id = record.get("team_id")
+        return group_id, record.get("team_name") or (f"Team {group_id}" if group_id is not None else None)
+
+    if group_by == "organisation":
         group_id = record.get("organisation_id")
         label = (
             record.get("organisation_name")
@@ -239,6 +244,9 @@ def _group_identity(record: dict, group_by: str):
 
 def _build_breakdown(records: list[dict], bucket: str, group_by: str) -> dict:
     if group_by == "team":
+        id_field = "team_id"
+        subject = "team"
+    elif group_by == "organisation":
         id_field = "organisation_id"
         subject = "organisation"
     else:
@@ -264,10 +272,17 @@ def _build_breakdown(records: list[dict], bucket: str, group_by: str) -> dict:
         )
         return breakdown
 
+    # Teams of several organisations in view can share a name: say whose.
+    several_organisations = group_by == "team" and len(
+        {record.get("organisation_id") for record in linked}
+    ) > 1
+
     buckets: dict[tuple, list[dict]] = {}
     labels: dict[tuple, str] = {}
     for record in linked:
         group_id, label = _group_identity(record, group_by)
+        if several_organisations and label and record.get("organisation_name"):
+            label = f"{record['organisation_name']} / {label}"
         key = (str(group_id), label or str(group_id))
         buckets.setdefault(key, []).append(record)
         labels.setdefault(key, label or str(group_id))

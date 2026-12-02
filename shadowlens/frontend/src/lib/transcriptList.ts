@@ -6,6 +6,7 @@ import type { Level } from '@/components/LevelBadge'
 import type { Transcript } from '@/lib/types'
 import { localDayKey } from './attention.ts'
 import { parseServerTime } from './time.ts'
+import { matchesTeam, parseTeamParam } from './teams.ts'
 
 export const PAGE_SIZE = 25
 
@@ -17,6 +18,8 @@ export type ListParams = {
   level: Level | ''
   hazard: string
   verdict: VerdictFilter
+  /** '' (all teams), 'none', or a team id (#56). */
+  team: string
   from: string
   to: string
   sort: SortKey
@@ -24,7 +27,7 @@ export type ListParams = {
   page: number
 }
 
-export const DEFAULT_PARAMS: ListParams = { q: '', level: '', hazard: '', verdict: '', from: '', to: '', sort: 'uploaded', dir: 'desc', page: 1 }
+export const DEFAULT_PARAMS: ListParams = { q: '', level: '', hazard: '', verdict: '', team: '', from: '', to: '', sort: 'uploaded', dir: 'desc', page: 1 }
 
 const LEVELS: Level[] = ['flagged', 'needs_review', 'cleared']
 /** Same keys as HAZARDS in components/HazardLabel.tsx. */
@@ -53,6 +56,7 @@ export function parseListParams(search: URLSearchParams): ListParams {
     level: oneOf(search.get('level'), LEVELS),
     hazard: oneOf(search.get('hazard'), HAZARD_KEYS),
     verdict: oneOf(search.get('verdict'), VERDICTS),
+    team: parseTeamParam(search.get('team')),
     from,
     to,
     sort: oneOf(search.get('sort'), SORTS) || DEFAULT_PARAMS.sort,
@@ -76,7 +80,7 @@ export function withChange(params: ListParams, patch: Partial<ListParams>): List
 }
 
 export function activeFilterCount(params: ListParams): number {
-  return [params.q, params.level, params.hazard, params.verdict, params.from, params.to].filter(Boolean).length
+  return [params.q, params.level, params.hazard, params.verdict, params.team, params.from, params.to].filter(Boolean).length
 }
 
 export function filterTranscripts(records: Transcript[], params: ListParams): Transcript[] {
@@ -87,6 +91,7 @@ export function filterTranscripts(records: Transcript[], params: ListParams): Tr
     if (params.hazard && record.hazard !== params.hazard) return false
     if (params.verdict === 'none' && record.verdict) return false
     if (params.verdict && params.verdict !== 'none' && record.verdict?.verdict !== params.verdict) return false
+    if (!matchesTeam(record.team_id, params.team)) return false
     if (params.from || params.to) {
       const day = localDayKey(record.uploaded_at)
       if (!day || (params.from && day < params.from) || (params.to && day > params.to)) return false

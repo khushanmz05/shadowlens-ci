@@ -17,11 +17,11 @@ const ids = (rows: Transcript[]) => rows.map(r => r.id)
 
 test('parseListParams: empty gives the defaults', () => {
   assert.deepEqual(parse(''), DEFAULT_PARAMS)
-  assert.deepEqual(DEFAULT_PARAMS, { q: '', level: '', hazard: '', verdict: '', from: '', to: '', sort: 'uploaded', dir: 'desc', page: 1 })
+  assert.deepEqual(DEFAULT_PARAMS, { q: '', level: '', hazard: '', verdict: '', team: '', from: '', to: '', sort: 'uploaded', dir: 'desc', page: 1 })
 })
 
 test('parseListParams: unknown values fall back', () => {
-  assert.deepEqual(parse('level=red&sort=bogus&dir=up&page=-3&verdict=x&hazard=weather'), DEFAULT_PARAMS)
+  assert.deepEqual(parse('level=red&sort=bogus&dir=up&page=-3&verdict=x&hazard=weather&team=sales'), DEFAULT_PARAMS)
   assert.equal(parse('page=2.5').page, 1)
   assert.equal(parse('page=3').page, 3)
   assert.equal(parse('from=2026-13-40').from, '')
@@ -37,7 +37,7 @@ test('parseListParams: from after to is swapped', () => {
 
 test('toSearch omits defaults and round-trips', () => {
   assert.equal(toSearch(DEFAULT_PARAMS).toString(), '')
-  const full: ListParams = { q: 'rep', level: 'flagged', hazard: 'fraud', verdict: 'none', from: '2026-11-01', to: '2026-11-10', sort: 'confidence', dir: 'asc', page: 3 }
+  const full: ListParams = { q: 'rep', level: 'flagged', hazard: 'fraud', verdict: 'none', team: '7', from: '2026-11-01', to: '2026-11-10', sort: 'confidence', dir: 'asc', page: 3 }
   assert.deepEqual(parseListParams(toSearch(full)), full)
 })
 
@@ -111,4 +111,11 @@ test('paginate clamps the page and reports 1-based ranges', () => {
   assert.equal(paginate(range, 9).page, 2)
   const empty = paginate([], 1)
   assert.deepEqual({ page: empty.page, pageCount: empty.pageCount, start: empty.start, end: empty.end }, { page: 1, pageCount: 1, start: 0, end: 0 })
+})
+
+test('filterTranscripts: team (#56)', () => {
+  const rows = [{ id: 1, filename: 'a', team_id: 5 }, { id: 2, filename: 'b', team_id: null }, { id: 3, filename: 'c' }]
+  assert.deepEqual(filterTranscripts(rows, { ...DEFAULT_PARAMS, team: '5' }).map(r => r.id), [1])
+  assert.deepEqual(filterTranscripts(rows, { ...DEFAULT_PARAMS, team: 'none' }).map(r => r.id), [2, 3])
+  assert.equal(activeFilterCount({ ...DEFAULT_PARAMS, team: 'none' }), 1)
 })
