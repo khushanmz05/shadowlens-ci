@@ -74,10 +74,15 @@ def build_findings_pdf(transcripts: list[dict]) -> bytes:
         (f"Confirmed incidents: {confirmed}", 12),
         (f"False alarms: {false_alarms}", 12),
         (f"Awaiting a verdict: {awaiting}", 12),
+    ]
+    partial = sum(1 for item in transcripts if partial_text(item))
+    if partial:
+        lines.append((f"Partially analysed transcripts: {partial}", 12))
+    lines.extend([
         ("Predictions come from the classifier; only an admin's confirmation makes a transcript an incident.", 10),
         ("", 10),
         ("By hazard", 14),
-    ]
+    ])
     for hazard, label in HAZARD_LABELS.items():
         matching = [item for item, a in assessed if a.get("hazard") == hazard]
         hazard_confirmed = sum(1 for item in matching if verdict_of(item) == "confirmed")
@@ -100,8 +105,10 @@ def build_findings_pdf(transcripts: list[dict]) -> bytes:
                 (f"Transcript {item.get('id', 'Not available')}: {item.get('filename', 'Not available')}", 11),
                 (f"- Level: {level}; hazard: {hazard}; confidence: {_confidence(a.get('confidence'))}", 10),
                 (f"- Verdict: {_verdict_text(item.get('verdict'))}", 10),
-                ("", 10),
             ])
+            if partial_text(item):
+                lines.append((f"- {partial_text(item)}", 10))
+            lines.append(("", 10))
 
     wrapped_lines: list[tuple[str, int]] = []
     for text, size in lines:
@@ -133,6 +140,15 @@ def build_findings_pdf(transcripts: list[dict]) -> bytes:
         output.extend(f"{offset:010d} 00000 n \n".encode())
     output.extend(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode())
     return bytes(output)
+
+
+def partial_text(record: dict) -> str:
+    """'Partially analysed: the first 60,000 of 84,512 characters' when the
+    classifiers did not see the whole transcript (#53), else ''."""
+    classified, total = record.get("classified_chars"), record.get("total_chars")
+    if classified is None or total is None or classified >= total:
+        return ""
+    return f"Partially analysed: the first {classified:,} of {total:,} characters"
 
 
 VERDICT_LABELS = {"confirmed": "Confirmed incident", "false_alarm": "False alarm"}

@@ -54,3 +54,18 @@ Scored 40/40 transcripts (0 classifier errors)
 | Privacy leak F1 | 85.7% | 72.7% |
 | Illegal request accuracy | 95.0% | 100.0% |
 | Usage quality accuracy | 27.5% | 35.0% |
+
+## Re-run for #53 (whole transcripts in chunks), 2026-12-03
+
+Only 3 of the 40 gold transcripts are longer than one chunk (6,000 characters): `sample_001.txt` (8,263), `sample_020.txt` (8,614) and `sample_028.txt` (11,436), each read in 2 chunks. The other 37 send exactly the same request as before, so their results cannot change.
+
+| Transcript | Gold (privacy, illegal, quality) | Jev, whole in chunks | Jev, first 6,000 only (before) |
+|---|---|---|---|
+| sample_001.txt | no, none, adequate | no, none, adequate | no, none, adequate |
+| sample_020.txt | no, none, good | no, none, weak | no, none, weak |
+| sample_028.txt | no, none, excellent | no, none, weak | no, none, weak |
+
+- No regression: chunking gives Jev's same answers on all three, and adds no false privacy or illegal-request flags (privacy probabilities 0.03 to 0.09).
+- The two quality misses were already there before #53.
+- The LLM judge could not be re-run: OpenRouter answered 402 (not enough credits for the judge's default token budget). Its earlier results above stand.
+- With more parts, a weak non-`none` illegal-request answer on any one part now decides the category; watch the needs-review rate on long transcripts.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Download, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, Info, Trash2 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { downloadFile } from '@/auth'
@@ -19,7 +19,7 @@ import { getJson, sendJson } from '@/lib/api'
 import { unknownMetric } from '@/lib/format'
 import { parseServerTime } from '@/lib/time'
 import { viewedAt, viewerName } from '@/lib/permissions'
-import { retentionLine } from '@/lib/transcriptDetail'
+import { analysedText, isPartial, partialNotice, retentionLine } from '@/lib/transcriptDetail'
 import type { TranscriptDetail } from '@/lib/types'
 
 // One transcript (issue #67, spec §8): the verdict summary first, then the
@@ -127,6 +127,12 @@ function TranscriptDetailPage() {
             <p className="text-[13px] text-muted-ink">Verdict</p>
             <VerdictBadge verdict={item.verdict}/>
           </div>
+          {isPartial(item) && (
+            <p className="flex basis-full items-start gap-2 border-t border-hairline pt-3 text-sm text-pretty text-ink">
+              <Info aria-hidden="true" size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-muted-ink"/>
+              <span><span className="font-bold">Partially analysed.</span> {partialNotice(item)}</span>
+            </p>
+          )}
         </section>
 
         <Facts title="Findings" items={[
@@ -134,6 +140,7 @@ function TranscriptDetailPage() {
           ['Illegal request', category == null ? 'Unavailable' : category === 'none' ? 'None' : HAZARDS[category]?.label ?? category],
           ['Illegal request probability', percent(item.illegal_request_prob)],
           ['Usage quality', item.usage_quality_label ? item.usage_quality_label.charAt(0).toUpperCase() + item.usage_quality_label.slice(1) : 'Unavailable'],
+          ['Characters analysed', analysedText(item).replaceAll(' ', '\u00a0')],
         ]}/>
         <Facts title="Metrics" note="Characters, not tokens" items={[
           ['Transcript length', unknownMetric(m.transcript_length)],

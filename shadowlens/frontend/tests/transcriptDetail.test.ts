@@ -1,7 +1,7 @@
 // Unit tests for the Transcript detail helpers (issue #67, PR 3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { contentState, retentionLine, roleLabel } from '../src/lib/transcriptDetail.ts'
+import { analysedText, contentState, isPartial, partialNotice, retentionLine, roleLabel } from '../src/lib/transcriptDetail.ts'
 import type { TranscriptDetail } from '../src/lib/types.ts'
 
 const d = (partial: Partial<TranscriptDetail>): TranscriptDetail => ({ id: 1, filename: 'a.txt', ...partial })
@@ -46,4 +46,15 @@ test('retentionLine names the period and where it comes from (#58)', () => {
     'Conversation kept until 12 Dec 2026 (1 month, system default) · findings until 12 Nov 2027')
   assert.equal(retentionLine(d({ ...kept, retention_days: 7, retention_source: 'user' })),
     'Conversation kept until 12 Dec 2026 (1 week, personal setting) · findings until 12 Nov 2027')
+})
+
+test('how much of the text the classifiers saw (#53)', () => {
+  assert.equal(analysedText({ classified_chars: 60000, total_chars: 84512, classify_calls: 10 }), 'First 60,000 of 84,512')
+  assert.equal(isPartial({ classified_chars: 60000, total_chars: 84512 }), true)
+  assert.equal(analysedText({ classified_chars: 14000, total_chars: 14000, classify_calls: 3 }), 'All 14,000 (3 parts)')
+  assert.equal(analysedText({ classified_chars: 900, total_chars: 900, classify_calls: 1 }), 'All 900')
+  assert.equal(partialNotice({ classified_chars: 60000, total_chars: 84512 }), 'The classifier read the first 60,000 of 84,512 characters; a finding later in the conversation would not show here.')
+  assert.equal(partialNotice({ classified_chars: 900, total_chars: 900 }), '')
+  assert.equal(analysedText({}), 'Unavailable')
+  assert.equal(isPartial({ classified_chars: null, total_chars: 900 }), false)
 })

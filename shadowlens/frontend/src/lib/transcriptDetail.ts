@@ -45,3 +45,26 @@ export function retentionLine(detail: TranscriptDetail): string {
   if (kept) return `Conversation kept until ${kept}${period}${findings ? ` · findings until ${findings}` : ''}`
   return 'Retention dates unavailable'
 }
+
+type Coverage = { classified_chars?: number | null; total_chars?: number | null; classify_calls?: number | null }
+
+const chars = (n: number) => n.toLocaleString('en-GB')
+
+/** Whether the classifiers saw only the start of the transcript (#53). */
+export function isPartial(item: Coverage): boolean {
+  return item.classified_chars != null && item.total_chars != null && item.classified_chars < item.total_chars
+}
+
+/** The "Analysed" fact (characters): all of them, the first part, or unavailable. */
+export function analysedText(item: Coverage): string {
+  if (item.classified_chars == null || item.total_chars == null) return 'Unavailable'
+  if (isPartial(item)) return `First ${chars(item.classified_chars)} of ${chars(item.total_chars)}`
+  const parts = item.classify_calls && item.classify_calls > 1 ? ` (${item.classify_calls} parts)` : ''
+  return `All ${chars(item.total_chars)}${parts}`
+}
+
+/** The notice when only the start was read, else ''. */
+export function partialNotice(item: Coverage): string {
+  if (!isPartial(item)) return ''
+  return `The classifier read the first ${chars(item.classified_chars!)} of ${chars(item.total_chars!)} characters; a finding later in the conversation would not show here.`
+}

@@ -118,6 +118,7 @@ Later additions:
 - `external_id` and `source`: the sender's id, unique per organisation, and where the transcript came from (#61).
 - `content_purged_at`: when retention removed the conversation text (#17).
 - `team_id`: the uploader's team at upload (#56), or `NULL`. Set to `NULL` when the team is deleted.
+- `classified_chars`, `total_chars`, `classify_calls`: how much of the text the classifiers read, its length, and the calls it took (#53). Kept when the text is purged. Transcripts stored before #53 whose text was still there were given `min(length, 6000)`, their length and 1 on upgrade; `NULL` means unknown.
 
 ### Team
 

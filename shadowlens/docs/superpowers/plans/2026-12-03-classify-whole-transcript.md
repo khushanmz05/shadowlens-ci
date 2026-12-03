@@ -44,7 +44,21 @@ Issue #53 (Epic 2). Both classifiers cut the transcript to its first 6,000 chara
 6. Verify: pytest, frontend tests, tsc, lint, contrast, detector; Docker with a stubbed classifier and a long transcript; screenshots desktop and phone; delete the temporary data.
 7. Final review by a separate reviewer (opus), then commit.
 
+## Amendments during the build
+- The transcript page shows a "Characters analysed" fact (all, in how many parts, or the first N of M) and a notice when partial.
+- The evaluation script classifies in chunks like the app (`classify_in_chunks`).
+- Evaluation re-run (3 long gold transcripts): Jev gives the same answers in chunks as on the first 6,000 characters; the LLM judge could not run (OpenRouter 402, credits).
+- After the review:
+  - a chunk its classifier flagged flags the transcript, as it would alone;
+  - uploads classify in a worker thread (as ingestion already did), and nginx waits up to 300 s;
+  - one failed chunk cancels the chunks not started yet;
+  - chunks overlap mid-line when a line is longer than the overlap; whitespace-only tails are neither a call nor "partial";
+  - each chunk's answer is kept in `raw_result` (`_chunks`);
+  - `docs/legal_consent.md` 6.1 says how much text goes to OpenRouter; the README cost formula is exact.
+
 ## Left for later
 - Re-classifying older long transcripts on demand (an admin button), if wanted.
 - Judging usage quality on a summary of the whole conversation instead of averaging chunks.
 - Showing which part of a transcript a finding came from.
+- An overall time limit per transcript, and `max_tokens` on the LLM judge (it fails with 402 when credits are low).
+- A minimum probability before one part's illegal-request category overrides `none`.

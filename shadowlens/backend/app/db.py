@@ -388,6 +388,14 @@ def init_db():
         # admin switches it off. Managers added later start with their team.
         _run_once(conn, "managers_keep_all_teams", _managers_keep_all_teams)
 
+        # How much of each transcript the classifiers saw (#53); kept after
+        # the conversation is purged, since it describes the analysis.
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(transcripts)")}
+        for column in ("classified_chars", "total_chars", "classify_calls"):
+            if column not in columns:
+                conn.execute(f"ALTER TABLE transcripts ADD COLUMN {column} INTEGER")
+        _run_once(conn, "mark_partially_classified", _mark_partially_classified)
+
         conn.commit()
     except Exception:
         conn.rollback()
@@ -396,6 +404,16 @@ def init_db():
         conn.close()
 
 
+
+
+def _mark_partially_classified(conn):
+    """Before #53 the classifiers saw the first 6,000 characters. Transcripts
+    whose text is still there record that; purged ones stay unknown."""
+    conn.execute(
+        "UPDATE transcripts SET classified_chars = MIN(length(content), 6000),"
+        " total_chars = length(content), classify_calls = 1"
+        " WHERE content IS NOT NULL AND classified_chars IS NULL"
+    )
 
 
 def _managers_keep_all_teams(conn):
@@ -499,6 +517,7 @@ def save_transcript(
 ) -> dict:
     """Store a classified transcript. Raises DuplicateExternalId when the
     organisation already has a transcript with this external id (#61)."""
+    coverage = result.get("_coverage") or {}
     conn = get_conn()
     try:
         cur = conn.execute(
@@ -509,8 +528,8 @@ def save_transcript(
                  illegal_request_prob, usage_quality_label, classifier_used,
                  raw_result, organisation_id, uploaded_by_user_id,
                  usage_metrics, uploaded_by_api_key_id, external_id, source,
-                 team_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                 classified_chars, total_chars, classify_calls, team_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     (SELECT team_id FROM team_memberships
                      WHERE organisation_id = ? AND user_id = ?))
             """,
@@ -535,6 +554,9 @@ def save_transcript(
                 uploaded_by_api_key_id,
                 external_id,
                 source,
+                coverage.get("classified_chars"),
+                coverage.get("total_chars"),
+                coverage.get("calls"),
                 organisation_id,
                 uploaded_by_user_id,
             ),
@@ -586,7 +608,8 @@ def list_transcripts() -> list:
                    t.organisation_id, o.name,
                    t.uploaded_by_user_id,
                    COALESCE(up.display_name, up.email, 'API key ' || k.name),
-                   t.team_id, tm.name
+                   t.team_id, tm.name,
+                   t.classified_chars, t.total_chars, t.classify_calls
             FROM transcripts AS t
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
             LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
@@ -602,6 +625,7 @@ def list_transcripts() -> list:
             "illegal_request_prob", "usage_quality_label", "classifier_used",
             "usage_metrics", "organisation_id", "organisation_name",
             "uploaded_by_user_id", "uploaded_by_name", "team_id", "team_name",
+            "classified_chars", "total_chars", "classify_calls",
         ]
 
         records = [dict(zip(cols, row)) for row in rows]
@@ -747,7 +771,8 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.content_purged_at, u.retention_preset, org.retention_days,
                    t.organisation_id, t.uploaded_by_user_id,
                    COALESCE(u.display_name, u.email, 'API key ' || k.name),
-                   t.uploaded_by_api_key_id, t.team_id
+                   t.uploaded_by_api_key_id, t.team_id,
+                   t.classified_chars, t.total_chars, t.classify_calls
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
@@ -769,6 +794,7 @@ def get_transcript(transcript_id: int) -> dict | None:
             "content_purged_at", "retention_preset", "organisation_retention_days",
             "organisation_id", "uploaded_by_user_id", "uploaded_by_name",
             "uploaded_by_api_key_id", "team_id",
+            "classified_chars", "total_chars", "classify_calls",
         ]
         record = dict(zip(columns, row))
         _attach_verdicts(conn, [record])

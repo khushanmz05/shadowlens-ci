@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "backend", ".env"))
 
-from app.classify import classify_with_jev, classify_with_llm_judge
+from app.classify import classify_in_chunks, classify_with_jev, classify_with_llm_judge
 
 GOLD_CSV = "data/gold_labels.csv"
 SAMPLES_DIR = "data/raw_samples"
@@ -89,7 +89,8 @@ def evaluate(classifier_name, classifier_fn, gold_rows):
         filename = row["filename"]
         transcript = read_transcript(filename)
         try:
-            result = classifier_fn(transcript)
+            # In chunks, as the app classifies (#53); one call when it fits in one.
+            result = classify_in_chunks(transcript, classifier_fn)
         except Exception as e:
             log(f"- `{filename}`: classifier error, skipped ({e})")
             errors += 1
