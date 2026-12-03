@@ -68,9 +68,18 @@ def _validate_result(result: dict, source: str) -> dict:
     return result
 
 
+DEFAULT_JUDGE_MAX_TOKENS = 300
+
+
 def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") -> dict:
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY not set")
+    # The answer is a small JSON object (about 60 tokens). Without a limit,
+    # OpenRouter reserves the model's whole default budget and answers 402
+    # when the credits cannot cover it (#87).
+    # A reasoning model counts its hidden reasoning in this limit: raise it
+    # if `model` is ever changed to one.
+    max_tokens = _env_int("SHADOWLENS_JUDGE_MAX_TOKENS", DEFAULT_JUDGE_MAX_TOKENS, 100)
 
     resp = requests.post(
         OPENROUTER_CHAT_URL,
@@ -84,11 +93,15 @@ def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") 
                 {"role": "user", "content": JUDGE_PROMPT.format(transcript=transcript)}
             ],
             "temperature": 0,
+            "max_tokens": max_tokens,
         },
         timeout=30,
     )
     resp.raise_for_status()
-    raw = resp.json()["choices"][0]["message"]["content"].strip()
+    choice = resp.json()["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise ClassificationError(f"llm_judge answer cut at {max_tokens} tokens (SHADOWLENS_JUDGE_MAX_TOKENS)")
+    raw = choice["message"]["content"].strip()
 
     if raw.startswith("```"):
         raw = raw.strip("`")
