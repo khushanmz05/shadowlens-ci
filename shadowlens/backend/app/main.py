@@ -101,7 +101,10 @@ async def _process_transcript_upload(
     except (UnicodeDecodeError, ValueError) as e:
         raise HTTPException(400, str(e))
 
-    return _analyse_and_store(
+    # In a worker thread, as for ingestion: a long transcript takes several
+    # classifier calls and must not stall every other request (#53).
+    return await run_in_threadpool(
+        _analyse_and_store,
         file.filename, content, entries, metrics, organisation_id, user_id, api_key_id,
     )
 

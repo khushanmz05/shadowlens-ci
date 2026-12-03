@@ -281,6 +281,25 @@ reason while the valid files are still analysed. Set the two variables in
 `.env` to change the limits; with Docker, keep `client_max_body_size` in
 `frontend/nginx.conf` at least `MAX_FILE_MB x MAX_BULK_FILES`.
 
+### Long transcripts
+
+The classifiers read a transcript in chunks of up to
+`SHADOWLENS_CLASSIFY_CHUNK_CHARS` characters (default 6,000), cut at line
+breaks, each repeating up to 500 characters of the previous one (mid-line when
+a line is longer than that) so a passage across a boundary is read whole. At most `SHADOWLENS_MAX_CLASSIFY_CHUNKS` chunks are read
+(default 10, about 60,000 characters); up to 4 are sent at once. The results
+are combined: the highest privacy-leak probability, the most likely
+illegal-request category (`none` only if every chunk says none), and the usage
+quality averaged by chunk length.
+
+**Cost:** one classifier call per chunk: 1 call up to 6,000 characters (the
+same request as before), then about one more per 5,500 characters
+(`1 + ceil((length - 6,000) / 5,500)`), at most the cap. If one part fails with
+both classifiers, the parts not yet sent are cancelled and the upload fails as
+before. Each part's answer is kept in the stored result. A transcript longer than the cap is
+marked *Partially analysed* on its page and in the PDFs, with how many
+characters were read (#53).
+
 ### API keys
 
 Other systems can send transcripts to an organisation with an API key instead

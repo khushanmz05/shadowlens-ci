@@ -175,8 +175,11 @@ GDPR balancing test.
 
 ### 6.1 Third-party AI providers
 
-Every transcript is currently sent, truncated to its first 6,000 characters
-(#53), to OpenRouter and on to the classifier models. The organisation must:
+Every transcript is sent to OpenRouter and on to the classifier models: in
+parts of up to `SHADOWLENS_CLASSIFY_CHUNK_CHARS` characters (default 6,000),
+at most `SHADOWLENS_MAX_CLASSIFY_CHUNKS` parts (default 10), so up to about
+60,000 characters of each conversation by default (#53). Raising either
+setting sends more of each conversation. The organisation must:
 
 - sign or accept data processing terms with OpenRouter and check the model
   providers' terms (sub-processors)

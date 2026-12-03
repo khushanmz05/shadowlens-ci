@@ -51,3 +51,18 @@ def test_no_findings_feed_wording():
 def test_empty_report():
     pdf = report_pdf.build_findings_pdf([])
     assert b"Analysed transcripts: 0" in pdf and b"No analysed transcripts are available." in pdf
+
+
+# --- partial analysis (issue #53) ---------------------------------------------------------
+
+def test_partially_analysed_transcripts_are_named_and_counted():
+    partial = {**_t(6, privacy=0.05), "classified_chars": 60000, "total_chars": 84512}
+    whole = {**_t(7, privacy=0.05), "classified_chars": 900, "total_chars": 900}
+    pdf = report_pdf.build_findings_pdf([*RECORDS, partial, whole])
+    assert b"Partially analysed transcripts: 1" in pdf
+    assert b"- Partially analysed: the first 60,000 of 84,512 characters" in pdf
+    assert pdf.count(b"Partially analysed") == 2
+
+
+def test_no_partial_line_when_everything_was_analysed():
+    assert b"Partially analysed" not in report_pdf.build_findings_pdf(RECORDS)
