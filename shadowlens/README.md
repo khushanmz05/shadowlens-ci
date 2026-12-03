@@ -300,6 +300,12 @@ before. Each part's answer is kept in the stored result. A transcript longer tha
 marked *Partially analysed* on its page and in the PDFs, with how many
 characters were read (#53).
 
+The LLM judge (the fallback when Jev fails) asks for at most
+`SHADOWLENS_JUDGE_MAX_TOKENS` tokens (default 300; its answer is under 100).
+Without a limit, OpenRouter reserves the model's whole default budget and
+refuses the call with 402 when the account's credits are low (#87). An answer
+cut by the limit fails with a clear error.
+
 ### API keys
 
 Other systems can send transcripts to an organisation with an API key instead
