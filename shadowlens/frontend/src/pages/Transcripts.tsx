@@ -10,6 +10,7 @@ import TranscriptToolbar from '@/components/transcripts/TranscriptToolbar'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { getJson } from '@/lib/api'
 import { DEFAULT_PARAMS, filterTranscripts, paginate, parseListParams, sortTranscripts, toSearch, withChange, type ListParams, type SortKey } from '@/lib/transcriptList'
+import { hasPermission, scopeLine } from '@/lib/permissions'
 import type { Team } from '@/lib/teams'
 import type { Transcript } from '@/lib/types'
 
@@ -71,8 +72,8 @@ function Transcripts() {
     <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
       <PageHeader
         title="Transcripts"
-        description={`Every analysed transcript in ${activeOrganisation?.organisation_name ?? 'this organisation'}`}
-        actions={<Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>}
+        description={scopeLine(activeOrganisation) || `Every analysed transcript in ${activeOrganisation?.organisation_name ?? 'this organisation'}`}
+        actions={hasPermission(activeOrganisation, 'upload') && <Link to="/upload" className={buttonVariants()}><Upload aria-hidden="true"/>Upload transcripts</Link>}
       />
       <TranscriptToolbar params={params} teams={teams ?? []} onChange={change}/>
       {/* Announces the result count after each search or filter change (WCAG 4.1.3). */}
@@ -84,7 +85,7 @@ function Transcripts() {
           <EmptyState
             title="No transcripts yet"
             description="Upload .txt or .json conversations to analyse them."
-            action={<Link to="/upload" className={buttonVariants({ variant: 'secondary' })}>Upload transcripts</Link>}
+            action={hasPermission(activeOrganisation, 'upload') ? <Link to="/upload" className={buttonVariants({ variant: 'secondary' })}>Upload transcripts</Link> : undefined}
           />
         ) : view.rows.length === 0 ? (
           <EmptyState

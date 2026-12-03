@@ -239,6 +239,12 @@ def test_the_team_list_follows_the_active_organisation(world):
     both = _user("both@x.test")
     _member(both, world["globex"])
     _member(both, world["acme"])
+    # About the active organisation, not team scope (#59): every team in view.
+    conn = db_module.get_conn()
+    conn.executemany("INSERT INTO member_permissions VALUES (?, ?, 'all_teams', 1)",
+                     [(both, world["globex"]), (both, world["acme"])])
+    conn.commit()
+    conn.close()
     client = signed_in("both@x.test")
     assert sorted(t["name"] for t in client.get("/api/teams").json()) == ["Ops", "Sales"]
     active = client.get("/api/teams", headers={"X-Organisation-Id": str(world["acme"])}).json()

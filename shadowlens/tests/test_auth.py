@@ -96,7 +96,8 @@ def test_login_sets_secure_cookie_and_returns_profile(client, admin):
     assert response.status_code == 200
     body = response.json()
     assert body["email"] == "Admin@Example.com"
-    assert body["memberships"] == [{"organisation_id": 1, "organisation_name": "Acme", "role": "admin"}]
+    [membership] = body["memberships"]
+    assert (membership["organisation_id"], membership["organisation_name"], membership["role"]) == (1, "Acme", "admin")
     assert "password" not in str(body).lower()
 
     cookie = response.headers["set-cookie"].lower()

@@ -3,6 +3,7 @@ import { RotateCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth'
+import { hasPermission } from '@/lib/permissions'
 import PageHeader from '@/components/layout/PageHeader'
 import { EmptyState } from '@/components/states'
 import DropZone from '@/components/upload/DropZone'
@@ -116,6 +117,18 @@ function UploadPage() {
     )
   }
 
+  if (!hasPermission(activeOrganisation, 'upload')) {
+    return (
+      <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1040px)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+        <PageHeader title="Upload transcripts"/>
+        <EmptyState
+          title={`You can't upload in ${activeOrganisation.organisation_name}`}
+          description="An admin can switch on uploads for you on the Organisation page."
+        />
+      </div>
+    )
+  }
+
   const organisation = activeOrganisation.organisation_name
   const waiting = rows.some(r => r.status === 'waiting')
   const failed = rows.some(r => r.status === 'failed')
@@ -173,8 +186,8 @@ function UploadPage() {
           </div>
           {(finished || busy) && (
             <p className="border-b border-hairline px-4 py-2.5 text-[13px] text-muted-ink">
-              Level, hazard and confidence are the classifier's prediction; an admin gives the verdict.
-              {activeOrganisation.role === 'manager' && ' As a manager you see the findings, not the conversation text.'}
+              Level, hazard and confidence are the classifier's prediction; a reviewer gives the verdict.
+              {!hasPermission(activeOrganisation, 'read_content') && ' You see the findings, not the conversation text.'}
             </p>
           )}
           <FileList rows={rows} onRemove={key => settle(removeRow(rowsRef.current, key))}/>

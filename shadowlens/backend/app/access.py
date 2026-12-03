@@ -9,21 +9,32 @@ Organisation isolation
     "not found", so the API never confirms that another organisation's
     transcript exists.
 
-Roles (per organisation, from `organisation_memberships.role`)
+Permissions (issue #59; the readable matrix is docs/permissions.md)
+    Admins have every permission. Managers start with MANAGER_DEFAULTS, and
+    an admin can switch the GRANTABLE ones on or off for one manager
+    (`member_permissions`). Managing the organisation stays admin-only.
 
-    | Permission          | admin | manager |
-    |---------------------|-------|---------|
-    | read_findings       |  yes  |   yes   |  findings, incidents, trends, reports
-    | upload              |  yes  |   yes   |
-    | read_content        |  yes  |   no    |  raw conversation text
-    | delete              |  yes  |   no    |  delete transcripts
-    | manage_retention    |  yes  |   no    |  purge, per-user presets
-    | manage_organisation |  yes  |   no    |  rename, delete, members (#55)
-    | review              |  yes  |   no    |  give review verdicts (#69)
+    read_findings        findings, levels, trends, Needs attention, Incidents
+    export_reports       findings report and per-transcript PDFs
+    upload               upload and bulk upload
+    read_content         raw conversation text and verdict notes
+    review               give review verdicts
+    delete               delete transcripts
+    all_teams            every team's transcripts, not only their own team's
+    manage_members       roles, removing members, invitations, teams of
+                         members, their permissions, the access log
+    manage_settings      rename, teams, retention, API keys
+    manage_organisation  delete the organisation
 
-Managers see findings but not raw conversations, following
-docs/legal_consent.md (R3). Finer-grained permissions and scoping managers to
-their own team come in #59.
+Team scope (#59)
+    Without all_teams, a member sees the transcripts of their team plus the
+    ones they uploaded themselves; anything else is "not found", as for
+    another organisation. API keys work for the whole organisation.
+
+ROUTE_PERMISSIONS
+    Every /api route declares what it needs: a permission, "member" (any
+    member of the organisation in the path), "signed_in" or "public". A test
+    fails when a route is missing.
 
 API keys (#60)
     A request with an organisation API key runs as that organisation with a
@@ -40,20 +51,46 @@ Active organisation (#55)
 from fastapi import HTTPException, Request
 
 READ_FINDINGS = "read_findings"
+EXPORT_REPORTS = "export_reports"
 UPLOAD = "upload"
 READ_CONTENT = "read_content"
-DELETE = "delete"
-MANAGE_RETENTION = "manage_retention"
-MANAGE_ORGANISATION = "manage_organisation"
 REVIEW = "review"
+DELETE = "delete"
+ALL_TEAMS = "all_teams"
+MANAGE_MEMBERS = "manage_members"
+MANAGE_SETTINGS = "manage_settings"
+MANAGE_ORGANISATION = "manage_organisation"
 
 ALL_PERMISSIONS = (
-    READ_FINDINGS, UPLOAD, READ_CONTENT, DELETE, MANAGE_RETENTION, MANAGE_ORGANISATION, REVIEW,
+    READ_FINDINGS, EXPORT_REPORTS, UPLOAD, READ_CONTENT, REVIEW, DELETE, ALL_TEAMS,
+    MANAGE_MEMBERS, MANAGE_SETTINGS, MANAGE_ORGANISATION,
 )
+MANAGER_DEFAULTS = (READ_FINDINGS, EXPORT_REPORTS, UPLOAD)
+# What an admin may switch on or off for one manager, in display order.
+GRANTABLE = (READ_CONTENT, REVIEW, DELETE, EXPORT_REPORTS, UPLOAD, ALL_TEAMS)
+
 ROLE_PERMISSIONS = {
     "admin": set(ALL_PERMISSIONS),
-    "manager": {READ_FINDINGS, UPLOAD},
+    "manager": set(MANAGER_DEFAULTS),
 }
+
+
+def effective_permissions(role: str | None, overrides: dict | None = None) -> set[str]:
+    """A member's permissions: the role's, with a manager's switches applied."""
+    if role == "admin":
+        return set(ALL_PERMISSIONS)
+    if role != "manager":
+        return set()
+    granted = set(MANAGER_DEFAULTS)
+    for permission, on in (overrides or {}).items():
+        if permission not in GRANTABLE:
+            continue
+        if on:
+            granted.add(permission)
+        else:
+            granted.discard(permission)
+    return granted
+
 
 ACTIVE_ORGANISATION_HEADER = "X-Organisation-Id"
 
@@ -97,14 +134,21 @@ SCOPE_PERMISSIONS = {
 }
 
 
+def _membership(user: dict, organisation_id: int | None) -> dict | None:
+    for membership in user.get("memberships", []):
+        if membership["organisation_id"] == organisation_id:
+            return membership
+    return None
+
+
 def can(user: dict, organisation_id: int | None, permission: str) -> bool:
-    role = roles_by_organisation(user).get(organisation_id)
+    membership = _membership(user, organisation_id)
+    if membership is None:
+        return False
     key = user.get("api_key")
     if key is not None:
-        return role is not None and any(
-            permission in SCOPE_PERMISSIONS.get(scope, set()) for scope in key["scopes"]
-        )
-    return role is not None and permission in ROLE_PERMISSIONS.get(role, set())
+        return any(permission in SCOPE_PERMISSIONS.get(scope, set()) for scope in key["scopes"])
+    return permission in effective_permissions(membership.get("role"), membership.get("overrides"))
 
 
 def permissions_for(user: dict, organisation_id: int | None) -> dict[str, bool]:
@@ -118,15 +162,37 @@ def is_admin_anywhere(user: dict) -> bool:
     return "admin" in roles_by_organisation(user).values()
 
 
+def in_reach(record: dict, user: dict) -> bool:
+    """Whether the user may see this transcript record at all: one of the
+    organisations in view and, without all_teams, their team's or their own."""
+    organisation_id = record.get("organisation_id")
+    if organisation_id not in visible_organisation_ids(user):
+        return False
+    # Every read route needs read_findings (ROUTE_PERMISSIONS); checked here
+    # so the table stays true if it ever becomes switchable.
+    if not can(user, organisation_id, READ_FINDINGS):
+        return False
+    if user.get("api_key") is not None or can(user, organisation_id, ALL_TEAMS):
+        return True
+    if user.get("id") is not None and record.get("uploaded_by_user_id") == user["id"]:
+        return True
+    team_id = (_membership(user, organisation_id) or {}).get("team_id")
+    return team_id is not None and record.get("team_id") == team_id
+
+
+def team_scoped(user: dict, organisation_id: int) -> bool:
+    """True for a member limited to their team and their own uploads."""
+    return user.get("api_key") is None and not can(user, organisation_id, ALL_TEAMS)
+
+
 def scope(records: list[dict], user: dict) -> list[dict]:
-    """Keep only records belonging to the user's organisations."""
-    allowed = visible_organisation_ids(user)
-    return [record for record in records if record.get("organisation_id") in allowed]
+    """Keep only the records the user may see (organisation and team scope)."""
+    return [record for record in records if in_reach(record, user)]
 
 
 def require_visible(record: dict | None, user: dict, what: str = "Transcript") -> dict:
-    """404 when missing or outside the user's organisations (no existence leak)."""
-    if record is None or record.get("organisation_id") not in visible_organisation_ids(user):
+    """404 when missing or out of reach (no existence leak)."""
+    if record is None or not in_reach(record, user):
         raise HTTPException(404, f"{what} not found")
     return record
 
@@ -150,6 +216,8 @@ def upload_organisation(user: dict, requested: int | None) -> int:
         if can(user, organisation_id, UPLOAD)
     )
     if not uploadable:
+        if visible_organisation_ids(user):
+            raise HTTPException(403, "You don't have permission to upload transcripts")
         raise HTTPException(403, "You are not a member of any organisation, so you cannot upload")
     if requested is None:
         if len(uploadable) > 1:
@@ -167,3 +235,70 @@ def require_member(user: dict, organisation_id: int) -> str:
     if role is None:
         raise HTTPException(404, "Organisation not found")
     return role
+
+
+def require_permission(user: dict, organisation_id: int, permission: str, message: str) -> str:
+    """For routes on one organisation: 404 for non-members, 403 without the permission."""
+    role = require_member(user, organisation_id)
+    require(user, organisation_id, permission, message)
+    return role
+
+
+def can_anywhere(user: dict, permission: str) -> bool:
+    return any(can(user, m["organisation_id"], permission) for m in user.get("memberships", []))
+
+
+ORG = "/api/organisations/{organisation_id}"
+ROUTE_PERMISSIONS = {
+    # transcripts
+    ("POST", "/api/transcripts"): UPLOAD,
+    ("POST", "/api/transcripts/bulk"): UPLOAD,
+    ("POST", "/api/v1/ingest/transcripts"): UPLOAD,
+    ("GET", "/api/upload-limits"): "signed_in",
+    ("GET", "/api/transcripts"): READ_FINDINGS,
+    ("GET", "/api/transcripts/{transcript_id}"): READ_FINDINGS,
+    ("PUT", "/api/transcripts/{transcript_id}/verdict"): REVIEW,
+    ("DELETE", "/api/transcripts/{transcript_id}"): DELETE,
+    ("GET", "/api/transcripts/{transcript_id}/report.pdf"): EXPORT_REPORTS,
+    ("GET", "/api/reports/findings.pdf"): EXPORT_REPORTS,
+    ("GET", "/api/trends/usage-quality"): READ_FINDINGS,
+    ("GET", "/api/teams"): "signed_in",
+    # organisations
+    ("GET", "/api/organisations"): "signed_in",
+    ("POST", "/api/organisations"): "signed_in",
+    ("GET", ORG): "member",
+    ("PATCH", ORG): MANAGE_SETTINGS,
+    ("DELETE", ORG): MANAGE_ORGANISATION,
+    ("GET", ORG + "/members"): "member",
+    ("PUT", ORG + "/members/{member_id}"): MANAGE_MEMBERS,
+    ("DELETE", ORG + "/members/{member_id}"): MANAGE_MEMBERS,
+    ("PUT", ORG + "/members/{member_id}/team"): MANAGE_MEMBERS,
+    ("GET", ORG + "/members/{member_id}/permissions"): MANAGE_MEMBERS,
+    ("PUT", ORG + "/members/{member_id}/permissions"): MANAGE_MEMBERS,
+    ("GET", ORG + "/content-views"): MANAGE_MEMBERS,
+    ("GET", ORG + "/teams"): "member",
+    ("POST", ORG + "/teams"): MANAGE_SETTINGS,
+    ("PATCH", ORG + "/teams/{team_id}"): MANAGE_SETTINGS,
+    ("DELETE", ORG + "/teams/{team_id}"): MANAGE_SETTINGS,
+    ("GET", ORG + "/retention"): "member",
+    ("GET", ORG + "/retention/preview"): MANAGE_SETTINGS,
+    ("PUT", ORG + "/retention"): MANAGE_SETTINGS,
+    ("POST", ORG + "/invitations"): MANAGE_MEMBERS,
+    ("GET", ORG + "/invitations"): MANAGE_MEMBERS,
+    ("DELETE", ORG + "/invitations/{invitation_id}"): MANAGE_MEMBERS,
+    ("GET", ORG + "/api-keys"): MANAGE_SETTINGS,
+    ("POST", ORG + "/api-keys"): MANAGE_SETTINGS,
+    ("DELETE", ORG + "/api-keys/{key_id}"): MANAGE_SETTINGS,
+    # retention
+    ("GET", "/api/retention"): "signed_in",
+    ("POST", "/api/retention/purge"): MANAGE_SETTINGS,
+    ("PUT", "/api/users/{user_id}/retention"): MANAGE_MEMBERS,
+    # invitations and sign-in
+    ("POST", "/api/invitations/lookup"): "public",
+    ("POST", "/api/invitations/accept"): "signed_in",
+    ("POST", "/api/invitations/register"): "public",
+    ("POST", "/api/auth/login"): "public",
+    ("POST", "/api/auth/logout"): "public",
+    ("GET", "/api/auth/me"): "signed_in",
+    ("GET", "/api/health"): "public",
+}

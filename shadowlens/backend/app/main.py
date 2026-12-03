@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import json
 import logging
+import sqlite3
 from pathlib import Path
 from typing import Literal
 from dotenv import load_dotenv
@@ -13,7 +14,7 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, ValidationError, field_validator, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from . import (
@@ -378,7 +379,7 @@ async def ingest_transcript(request: Request, user: dict = Depends(access.curren
     if body.external_id is not None:
         existing = db.find_transcript_by_external_id(organisation_id, body.external_id)
         if existing is not None:
-            return JSONResponse({"id": existing, "duplicate": True, "external_id": body.external_id})
+            return _duplicate_reply(existing, body.external_id, user)
 
     content, entries = _ingested_content(body)
     if not content.strip():
@@ -404,8 +405,17 @@ async def ingest_transcript(request: Request, user: dict = Depends(access.curren
         )
     except db.DuplicateExternalId as duplicate:
         # Sent twice at the same time: the other request stored it first.
-        return JSONResponse({"id": duplicate.transcript_id, "duplicate": True, "external_id": body.external_id})
+        return _duplicate_reply(duplicate.transcript_id, body.external_id, user)
     return {**record, "duplicate": False, "external_id": body.external_id}
+
+
+def _duplicate_reply(transcript_id: int, external_id: str, user: dict):
+    """The existing id, unless the caller cannot see that transcript (another
+    team's, #59): then only that the external id is taken, without the id."""
+    record = db.get_transcript(transcript_id)
+    if user.get("api_key") is None and (record is None or not access.in_reach(record, user)):
+        raise HTTPException(409, "A transcript with this external_id already exists")
+    return JSONResponse({"id": transcript_id, "duplicate": True, "external_id": external_id})
 
 
 @app.get("/api/upload-limits")
@@ -489,22 +499,50 @@ def get_organisation(organisation_id: int, user: dict = Depends(access.current_u
         raise HTTPException(404, "Organisation not found")
     organisation["role"] = role
     organisation["permissions"] = access.permissions_for(user, organisation_id)
+    if access.team_scoped(user, organisation_id):
+        # Only what they can see (#59), so the count matches their lists.
+        organisation["transcript_count"] = len(_reachable(organisation_id, user))
     return organisation
 
 
-def _require_organisation_admin(user: dict, organisation_id: int) -> None:
-    access.require_member(user, organisation_id)
-    access.require(
-        user, organisation_id, access.MANAGE_ORGANISATION,
-        "Only organisation admins can manage the organisation",
-    )
+def _reachable(organisation_id: int, user: dict) -> list:
+    return [r for r in access.scope(db.list_transcripts(), user) if r["organisation_id"] == organisation_id]
+
+
+def _teams_for(user: dict, teams: list) -> list:
+    """Teams with counts the user may see (#59): a team-scoped member gets
+    every team (names and members are visible to members) but transcript
+    counts only for what they can reach."""
+    scoped = {team["organisation_id"] for team in teams if access.team_scoped(user, team["organisation_id"])}
+    if not scoped:
+        return teams
+    reachable: dict = {}
+    for organisation_id in scoped:
+        for record in _reachable(organisation_id, user):
+            reachable[record.get("team_id")] = reachable.get(record.get("team_id"), 0) + 1
+    return [
+        {**team, "transcript_count": reachable.get(team["id"], 0)} if team["organisation_id"] in scoped else team
+        for team in teams
+    ]
+
+
+_PERMISSION_MESSAGES = {
+    access.MANAGE_MEMBERS: "Only organisation admins can manage members",
+    access.MANAGE_SETTINGS: "Only organisation admins can change the organisation's settings",
+    access.MANAGE_ORGANISATION: "Only organisation admins can delete the organisation",
+}
+
+
+def _require_organisation_admin(user: dict, organisation_id: int, permission: str) -> None:
+    """Routes on one organisation that need a management permission (#59)."""
+    access.require_permission(user, organisation_id, permission, _PERMISSION_MESSAGES[permission])
 
 
 @app.patch("/api/organisations/{organisation_id}")
 def rename_organisation(
     organisation_id: int, body: OrganisationName, user: dict = Depends(access.current_user)
 ):
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     db.rename_organisation(organisation_id, _clean_organisation_name(body.name))
     return get_organisation(organisation_id, user)
 
@@ -513,7 +551,7 @@ def rename_organisation(
 def delete_organisation(organisation_id: int, user: dict = Depends(access.current_user)):
     """Delete the organisation, its memberships, and all of its transcripts
     with their findings. This cannot be undone."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_ORGANISATION)
     return {"deleted_transcripts": db.delete_organisation(organisation_id)}
 
 
@@ -521,7 +559,16 @@ def delete_organisation(organisation_id: int, user: dict = Depends(access.curren
 def list_members(organisation_id: int, user: dict = Depends(access.current_user)):
     """Members of one organisation; visible to every member of it."""
     access.require_member(user, organisation_id)
-    return db.list_members(organisation_id)
+    return _members(organisation_id)
+
+
+def _members(organisation_id: int) -> list:
+    """Members with their effective permissions (#59); switches stay internal."""
+    members = db.list_members(organisation_id)
+    for member in members:
+        overrides = member.pop("overrides", {})
+        member["permissions"] = sorted(access.effective_permissions(member["role"], overrides))
+    return members
 
 
 class MemberRole(BaseModel):
@@ -533,14 +580,68 @@ def set_member_role(
     organisation_id: int, member_id: int, body: MemberRole,
     user: dict = Depends(access.current_user),
 ):
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
     try:
         changed = db.set_member_role(organisation_id, member_id, body.role)
     except db.LastAdminError as error:
         raise HTTPException(409, str(error))
     if not changed:
         raise HTTPException(404, "Member not found")
-    return db.list_members(organisation_id)
+    return _members(organisation_id)
+
+
+# --- permissions per member and the access log (issue #59) -----------------------
+
+class PermissionSwitch(BaseModel):
+    permission: str
+    granted: StrictBool
+
+
+def _member_permissions(organisation_id: int, member_id: int) -> dict:
+    member = next((m for m in db.list_members(organisation_id) if m["user_id"] == member_id), None)
+    if member is None:
+        raise HTTPException(404, "Member not found")
+    granted = access.effective_permissions(member["role"], member.get("overrides"))
+    return {
+        "user_id": member_id,
+        "role": member["role"],
+        "permissions": {permission: permission in granted for permission in access.ALL_PERMISSIONS},
+        "grantable": list(access.GRANTABLE),
+        "defaults": list(access.MANAGER_DEFAULTS),
+        "history": db.permission_history(organisation_id, member_id),
+    }
+
+
+@app.get("/api/organisations/{organisation_id}/members/{member_id}/permissions")
+def get_member_permissions(organisation_id: int, member_id: int, user: dict = Depends(access.current_user)):
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
+    return _member_permissions(organisation_id, member_id)
+
+
+@app.put("/api/organisations/{organisation_id}/members/{member_id}/permissions")
+def set_member_permission(
+    organisation_id: int, member_id: int, body: PermissionSwitch, user: dict = Depends(access.current_user),
+):
+    """Switch one permission on or off for a manager. Admins have every
+    permission, and managing the organisation cannot be given to a manager."""
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
+    if body.permission not in access.GRANTABLE:
+        raise HTTPException(422, f"{body.permission} cannot be given to a manager; make them an admin instead")
+    current = _member_permissions(organisation_id, member_id)
+    if current["role"] != "manager":
+        raise HTTPException(409, "Admins have every permission")
+    db.set_member_permission(
+        organisation_id, member_id, body.permission, body.granted,
+        default=body.permission in access.MANAGER_DEFAULTS, changed_by=user["id"],
+    )
+    return _member_permissions(organisation_id, member_id)
+
+
+@app.get("/api/organisations/{organisation_id}/content-views")
+def list_content_views(organisation_id: int, user: dict = Depends(access.current_user)):
+    """Who was shown which conversation, newest first (the last 100)."""
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
+    return db.content_views(organisation_id)
 
 
 # --- teams (issue #56) ------------------------------------------------------------
@@ -570,19 +671,25 @@ def _team_of(organisation_id: int, team_id: int) -> dict:
 @app.get("/api/teams")
 def list_teams_in_view(user: dict = Depends(access.current_user)):
     """Teams of the organisations in view (the active one), for filters."""
-    return db.list_teams(access.visible_organisation_ids(user))
+    teams = db.list_teams(access.visible_organisation_ids(user))
+    # The filter offers only teams whose transcripts the member can see.
+    return [
+        team for team in _teams_for(user, teams)
+        if not access.team_scoped(user, team["organisation_id"])
+        or team["id"] == (access._membership(user, team["organisation_id"]) or {}).get("team_id")
+    ]
 
 
 @app.get("/api/organisations/{organisation_id}/teams")
 def list_teams(organisation_id: int, user: dict = Depends(access.current_user)):
     """An organisation's teams with their member and transcript counts; any member may read them."""
     access.require_member(user, organisation_id)
-    return db.list_teams([organisation_id])
+    return _teams_for(user, db.list_teams([organisation_id]))
 
 
 @app.post("/api/organisations/{organisation_id}/teams", status_code=201)
 def create_team(organisation_id: int, body: TeamName, user: dict = Depends(access.current_user)):
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     name = _clean_team_name(body.name)
     try:
         return db.create_team(organisation_id, name)
@@ -594,7 +701,7 @@ def create_team(organisation_id: int, body: TeamName, user: dict = Depends(acces
 def rename_team(
     organisation_id: int, team_id: int, body: TeamName, user: dict = Depends(access.current_user),
 ):
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     _team_of(organisation_id, team_id)
     name = _clean_team_name(body.name)
     try:
@@ -609,7 +716,7 @@ def rename_team(
 @app.delete("/api/organisations/{organisation_id}/teams/{team_id}", status_code=204)
 def delete_team(organisation_id: int, team_id: int, user: dict = Depends(access.current_user)):
     """Its members and transcripts are left with no team."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     _team_of(organisation_id, team_id)
     db.delete_team(team_id)
     return Response(status_code=204)
@@ -620,7 +727,7 @@ def set_member_team(
     organisation_id: int, member_id: int, body: MemberTeam, user: dict = Depends(access.current_user),
 ):
     """Put a member in one of the organisation's teams, or in none (null)."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
     if body.team_id is not None:
         _team_of(organisation_id, body.team_id)
     try:
@@ -629,14 +736,14 @@ def set_member_team(
         raise HTTPException(404, "Team not found")
     if not changed:
         raise HTTPException(404, "Member not found")
-    return db.list_members(organisation_id)
+    return _members(organisation_id)
 
 
 @app.delete("/api/organisations/{organisation_id}/members/{member_id}", status_code=204)
 def remove_member(
     organisation_id: int, member_id: int, user: dict = Depends(access.current_user)
 ):
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
     try:
         removed = db.remove_member(organisation_id, member_id)
     except db.LastAdminError as error:
@@ -662,7 +769,16 @@ def usage_quality_trends(
 
 @app.get("/api/reports/findings.pdf")
 def findings_report_pdf(user: dict = Depends(access.current_user)):
-    transcripts = access.scope(db.list_transcripts(), user)
+    exportable = {
+        organisation_id for organisation_id in access.visible_organisation_ids(user)
+        if access.can(user, organisation_id, access.EXPORT_REPORTS)
+    }
+    if not exportable:
+        raise HTTPException(403, "You don't have permission to export reports")
+    transcripts = [
+        record for record in access.scope(db.list_transcripts(), user)
+        if record["organisation_id"] in exportable
+    ]
     pdf = report_pdf.build_findings_pdf(transcripts)
     return Response(
         content=pdf,
@@ -672,6 +788,10 @@ def findings_report_pdf(user: dict = Depends(access.current_user)):
 
 @app.get("/api/transcripts/{transcript_id}")
 def get_transcript(transcript_id: int, user: dict = Depends(access.current_user)):
+    return _transcript_view(transcript_id, user)
+
+
+def _transcript_view(transcript_id: int, user: dict) -> dict:
     record = access.require_visible(db.get_transcript(transcript_id), user)
     record["verdict_history"] = db.verdict_history(transcript_id)
     _decorate(record, user)
@@ -683,6 +803,15 @@ def get_transcript(transcript_id: int, user: dict = Depends(access.current_user)
         record["content"] = None
         record["parsed_entries"] = []
         record["raw_result"] = None
+    elif record.get("content") is not None and user.get("id") is not None:
+        # Who read which conversation (#59); repeats within minutes count once.
+        try:
+            db.record_content_view(record["organisation_id"], transcript_id, record["filename"], user["id"])
+        except sqlite3.OperationalError:
+            # A busy database must not stop the reader; the next view records it.
+            logger.warning("Could not record a conversation view of transcript %s", transcript_id)
+    if permissions[access.MANAGE_MEMBERS]:
+        record["content_views"] = db.content_views(record["organisation_id"], transcript_id=transcript_id)
     return record
 
 
@@ -704,7 +833,7 @@ def set_verdict(
     )
     note = body.note.strip() if body.note and body.note.strip() else None
     db.set_verdict(transcript_id, body.verdict, note, user["id"])
-    return get_transcript(transcript_id, user)
+    return _transcript_view(transcript_id, user)
 
 
 @app.delete("/api/transcripts/{transcript_id}", status_code=204)
@@ -732,7 +861,7 @@ def run_retention_purge(user: dict = Depends(access.current_user)):
     It only applies the configured policy, so any organisation admin may
     trigger it.
     """
-    if not access.is_admin_anywhere(user):
+    if not access.can_anywhere(user, access.MANAGE_SETTINGS):
         raise HTTPException(403, "Only admins can run the retention purge")
     return db.purge_expired()
 
@@ -774,7 +903,7 @@ def _organisation_retention(organisation_id: int, user: dict) -> dict:
         "last_purge_at": last_at.isoformat() if last_at else None,
         "next_purge_at": next_at.isoformat() if next_at else None,
         "history": db.retention_history(organisation_id),
-        "can_change": access.can(user, organisation_id, access.MANAGE_RETENTION),
+        "can_change": access.can(user, organisation_id, access.MANAGE_SETTINGS),
     }
 
 
@@ -793,8 +922,7 @@ def preview_organisation_retention(
     """How many conversations the next purge would delete with this period
     (no `days`: the system default). User presets still apply, so choosing
     any period can shorten it for members whose preset is longer."""
-    access.require_member(user, organisation_id)
-    access.require(user, organisation_id, access.MANAGE_RETENTION, "Only organisation admins can change retention")
+    access.require_permission(user, organisation_id, access.MANAGE_SETTINGS, "Only organisation admins can change retention")
     if days is not None:
         _check_retention_days(days)
     # Counted as of the next scheduled purge, when the deletion happens.
@@ -810,8 +938,7 @@ def set_organisation_retention(
 ):
     """Set the period in days, or null for the system default. Each change is
     recorded; it applies from the next purge."""
-    access.require_member(user, organisation_id)
-    access.require(user, organisation_id, access.MANAGE_RETENTION, "Only organisation admins can change retention")
+    access.require_permission(user, organisation_id, access.MANAGE_SETTINGS, "Only organisation admins can change retention")
     if body.retention_days is not None:
         _check_retention_days(body.retention_days)
     db.set_organisation_retention(organisation_id, body.retention_days, user["id"])
@@ -832,7 +959,7 @@ def set_user_retention(
     """
     target = db.get_user_profile(user_id)
     shared = {m["organisation_id"] for m in target["memberships"]} if target else set()
-    if not any(access.can(user, org, access.MANAGE_RETENTION) for org in shared):
+    if not any(access.can(user, org, access.MANAGE_MEMBERS) for org in shared):
         # Same answer whether the user is missing or outside your organisations.
         raise HTTPException(404, "User not found")
     return db.set_user_retention(user_id, update.preset)
@@ -842,6 +969,7 @@ def set_user_retention(
 def transcript_report_pdf(transcript_id: int, user: dict = Depends(access.current_user)):
     # The PDF contains findings only (no conversation text), so managers may export it.
     transcript = access.require_visible(db.get_transcript(transcript_id), user)
+    access.require(user, transcript["organisation_id"], access.EXPORT_REPORTS, "You don't have permission to export reports")
     pdf = report_pdf.build_findings_pdf([transcript])
     return Response(
         content=pdf,
@@ -878,7 +1006,7 @@ def create_invitation(
 ):
     """Create an invitation link. The token is returned once, here, and only
     its hash is stored; the frontend builds the link `/invite#<token>`."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
     if not 1 <= body.expires_in_days <= invitations.MAX_EXPIRY_DAYS:
         raise HTTPException(422, f"Expiry must be 1 to {invitations.MAX_EXPIRY_DAYS} days")
     email = invitations.normalise_email(body.email)
@@ -897,7 +1025,7 @@ def create_invitation(
 @app.get("/api/organisations/{organisation_id}/invitations")
 def list_invitations(organisation_id: int, user: dict = Depends(access.current_user)):
     """Pending invitations (not expired, revoked or used up)."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
     at = invitations.now()
     return [
         _public_invitation(invitation)
@@ -910,7 +1038,7 @@ def list_invitations(organisation_id: int, user: dict = Depends(access.current_u
 def revoke_invitation(
     organisation_id: int, invitation_id: int, user: dict = Depends(access.current_user)
 ):
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
     if not db.revoke_invitation(organisation_id, invitation_id):
         raise HTTPException(404, "Invitation not found")
     return Response(status_code=204)
@@ -936,14 +1064,14 @@ def _public_api_key(key: dict) -> dict:
 @app.get("/api/organisations/{organisation_id}/api-keys")
 def list_api_keys(organisation_id: int, user: dict = Depends(access.current_user)):
     """Keys that still work (not revoked or expired)."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     return [_public_api_key(key) for key in db.list_active_api_keys(organisation_id, api_keys.now())]
 
 
 @app.post("/api/organisations/{organisation_id}/api-keys", status_code=201)
 def create_api_key(organisation_id: int, body: ApiKeyCreate, user: dict = Depends(access.current_user)):
     """Create a key. It is returned once, here; only its hash is stored."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     name = body.name.strip()
     if not 1 <= len(name) <= api_keys.MAX_NAME_LENGTH:
         raise HTTPException(422, f"Give the key a name of 1 to {api_keys.MAX_NAME_LENGTH} characters")
@@ -968,7 +1096,7 @@ def create_api_key(organisation_id: int, body: ApiKeyCreate, user: dict = Depend
 @app.delete("/api/organisations/{organisation_id}/api-keys/{key_id}", status_code=204)
 def revoke_api_key(organisation_id: int, key_id: int, user: dict = Depends(access.current_user)):
     """Revoke a key; it is refused from the next request on."""
-    _require_organisation_admin(user, organisation_id)
+    _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     if not db.revoke_api_key(organisation_id, key_id, api_keys.now()):
         raise HTTPException(404, "API key not found")
     return Response(status_code=204)

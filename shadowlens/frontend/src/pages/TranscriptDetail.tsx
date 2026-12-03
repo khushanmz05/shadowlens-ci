@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { getJson, sendJson } from '@/lib/api'
 import { unknownMetric } from '@/lib/format'
 import { parseServerTime } from '@/lib/time'
+import { viewedAt, viewerName } from '@/lib/permissions'
 import { retentionLine } from '@/lib/transcriptDetail'
 import type { TranscriptDetail } from '@/lib/types'
 
@@ -106,7 +107,7 @@ function TranscriptDetailPage() {
     <PageHeader
       title={item.filename}
       description={`Received ${received(item.uploaded_at)}${item.uploaded_by_name ? ` · uploaded by ${item.uploaded_by_name}` : ''}`}
-      actions={<Button variant="secondary" onClick={download}><Download aria-hidden="true"/>Download PDF</Button>}
+      actions={item.permissions?.export_reports !== false && <Button variant="secondary" onClick={download}><Download aria-hidden="true"/>Download PDF</Button>}
     />
 
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start">
@@ -145,13 +146,25 @@ function TranscriptDetailPage() {
         <Conversation detail={item}/>
       </div>
 
-      <aside data-margin aria-label="Verdict, history and retention" className="grid gap-5 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto">
+      <aside data-margin aria-label="Verdict, history, retention and access" className="grid gap-5 xl:sticky xl:top-6 xl:max-h-[calc(100vh-3rem)] xl:overflow-y-auto">
         {item.permissions?.review && <VerdictControls transcriptId={item.id} current={item.verdict?.verdict} purged={!!item.content_purged_at} onSaved={setItem}/>}
         <VerdictHistory verdict={item.verdict} history={item.verdict_history}/>
         <section aria-labelledby="retention-title" className="grid gap-1.5 rounded-[10px] border border-hairline bg-surface p-4">
           <h2 id="retention-title" className="text-base font-bold text-ink">Retention</h2>
           <p className="text-sm text-muted-ink">{retentionLine(item)}</p>
         </section>
+        {item.content_views && (
+          <section aria-labelledby="views-title" className="grid gap-1.5 rounded-[10px] border border-hairline bg-surface p-4">
+            <h2 id="views-title" className="text-base font-bold text-ink">Conversation read by</h2>
+            {item.content_views.length === 0
+              ? <p className="text-sm text-muted-ink">Nobody has opened this conversation yet.</p>
+              : (
+                <ul aria-labelledby="views-title" className="grid gap-1">
+                  {item.content_views.map(view => <li key={view.id} className="text-sm text-ink tabular-nums"><span className="font-bold">{viewerName(view)}</span> <span className="text-muted-ink">· {viewedAt(view)}</span></li>)}
+                </ul>
+              )}
+          </section>
+        )}
       </aside>
     </div>
 

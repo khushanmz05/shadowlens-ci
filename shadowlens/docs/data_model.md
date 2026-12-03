@@ -148,6 +148,18 @@ Records each change to an organisation's retention period (#58). Rows are delete
 | `changed_at` | When it changed |
 | `old_days`, `new_days` | The period before and after; `NULL` is the system default |
 
+### Member permission
+
+A manager's switch away from the default permissions (#59, `member_permissions`, primary key `user_id`, `organisation_id`, `permission`). `granted` is 1 or 0. Only differences from the defaults are stored. It references the organisation membership, so it goes when the member leaves; it is kept across role changes. The permissions are listed in `docs/permissions.md`.
+
+### Permission change
+
+Records each switch (#59, `permission_changes`): `organisation_id` (deleted with the organisation), `member_user_id` and `changed_by_user_id` (`NULL` once the account is deleted), `member_name` as it was, `changed_at`, `permission`, `granted`.
+
+### Content view
+
+The conversation access log (#59, `content_views`): who was shown a transcript's conversation text, and when. `organisation_id` (deleted with the organisation), `transcript_id` and `user_id` (`NULL` once deleted), `filename` and `user_name` as they were, `viewed_at`. Indexed by organisation and time, and by transcript.
+
 ### Parsed entry
 
 Represents one individual message extracted from a transcript.
@@ -174,7 +186,7 @@ The unique constraint on (`transcript_id`, `sequence_number`) prevents duplicate
 
 Roles are stored on the organisation membership, rather than globally on the user. This allows a user to have different roles in different organisations.
 
-The initial role values are `admin` and `manager`, enforced by a SQLite `CHECK` constraint. Their permission definitions must be agreed with issue #18 before access-control enforcement is implemented.
+The role values are `admin` and `manager`, enforced by a SQLite `CHECK` constraint. Admins have every permission; a manager has the defaults plus their switches in `member_permissions` (#59, see `docs/permissions.md`).
 
 This schema supports future checks such as whether a user belongs to the organisation associated with a transcript and what role they have there. It does not itself authenticate users or enforce API permissions.
 

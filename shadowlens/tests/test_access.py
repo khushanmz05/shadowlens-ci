@@ -28,6 +28,12 @@ def _user(email, memberships):
             "INSERT INTO organisation_memberships (user_id, organisation_id, role) VALUES (?, ?, ?)",
             (user_id, organisation_id, role),
         )
+        if role == "manager":
+            # These tests are about organisations and roles, not team scope
+            # (#59, tests/test_permissions.py): managers see every team.
+            conn.execute(
+                "INSERT INTO member_permissions VALUES (?, ?, 'all_teams', 1)", (user_id, organisation_id)
+            )
     conn.commit()
     conn.close()
     return user_id
@@ -177,10 +183,10 @@ def test_manager_sees_findings_but_not_content(world):
     assert body["content_restricted"] is True
     assert "4111" not in str(body)  # not leaked through any other field either
     assert body["permissions"] == {
-        "read_findings": True, "upload": True,
-        "read_content": False, "delete": False, "manage_retention": False,
-        "manage_organisation": False,
-        "review": False,
+        "read_findings": True, "export_reports": True, "upload": True,
+        "read_content": False, "review": False, "delete": False,
+        "all_teams": True,  # given by this fixture, see _user
+        "manage_members": False, "manage_settings": False, "manage_organisation": False,
     }
 
 

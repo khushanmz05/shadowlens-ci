@@ -1,3 +1,5 @@
+import { useAuth } from '@/auth'
+import { hasPermission } from '@/lib/permissions'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -20,6 +22,7 @@ const SECTION_HEAD = 'flex flex-wrap items-baseline justify-between gap-x-4 gap-
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
 
 function UsageTrends() {
+  const { activeOrganisation } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const params = useMemo(() => parseTrendParams(searchParams), [searchParams])
   const requestKey = `${params.bucket}:${params.breakdown}`
@@ -62,7 +65,7 @@ function UsageTrends() {
           <EmptyState
             title="No transcripts yet"
             description="Usage trends appear once transcripts are uploaded and classified."
-            action={<Link to="/upload" className={buttonVariants({ variant: 'secondary' })}>Upload transcripts</Link>}
+            action={hasPermission(activeOrganisation, 'upload') ? <Link to="/upload" className={buttonVariants({ variant: 'secondary' })}>Upload transcripts</Link> : undefined}
           />
         ) : (
           <div aria-busy={loading} className="grid gap-5">
