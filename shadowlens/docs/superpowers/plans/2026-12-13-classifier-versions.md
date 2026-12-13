@@ -56,7 +56,17 @@ Nothing records which combination produced a transcript's findings, so a prompt 
 6. Verify: pytest, frontend tests, tsc, lint, contrast, the design detector; Docker with temporary data and a stubbed classifier; delete the data.
 7. Final review by a separate reviewer (opus), then commit.
 
+## Amendments during the build
+- The version is cached per environment (`lru_cache`), since `filters.py` asks for the thresholds for every listed transcript.
+- The transcript page reads "Classifier prediction · version 2026-12-v1" (the id on hover).
+- After the review:
+  - `.gitattributes` keeps the prompt files' bytes as they are, so a Windows checkout with `autocrlf` does not break the hash check;
+  - `docker-compose.yml` no longer pins the chunk and token settings, so a future version's values are not silently overridden;
+  - results carry a copy of the configuration; the request test compares JSON text (key order) and covers braces in a transcript;
+  - the doc explains that the id is the identity and the name a first-seen label, and how levels of older transcripts are computed.
+
 ## Left for later
 - Choosing a version per organisation, or classifying with two versions side by side (A/B): the harness (#93) does this offline.
 - Re-classifying stored transcripts with a new version.
 - An admin page listing versions (the evaluation interface, #95).
+- Levels of older transcripts from their own version's thresholds (needed only once a version changes them).

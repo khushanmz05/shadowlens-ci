@@ -19,7 +19,7 @@ import { getJson, sendJson } from '@/lib/api'
 import { unknownMetric } from '@/lib/format'
 import { parseServerTime } from '@/lib/time'
 import { viewedAt, viewerName } from '@/lib/permissions'
-import { analysedText, isPartial, partialNotice, retentionLine } from '@/lib/transcriptDetail'
+import { analysedText, classifierLabel, isPartial, partialNotice, retentionLine } from '@/lib/transcriptDetail'
 import type { TranscriptDetail } from '@/lib/types'
 
 // One transcript (issue #67, spec §8): the verdict summary first, then the
@@ -114,7 +114,10 @@ function TranscriptDetailPage() {
       <div data-main className="grid min-w-0 gap-5">
         <section aria-label="Summary" data-summary className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[10px] border border-hairline bg-surface p-4">
           <div className="grid gap-1.5">
-            <p className="text-[13px] text-muted-ink">Classifier prediction</p>
+            <p className="text-[13px] text-muted-ink">
+              Classifier prediction
+              {classifierLabel(item) && <span title={item.classifier_version ?? undefined}> · {classifierLabel(item)}</span>}
+            </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <LevelBadge level={item.level}/>
               <HazardLabel hazard={item.hazard}/>

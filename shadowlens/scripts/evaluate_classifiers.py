@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", "backend", ".env"))
 
+from app import classifier_version
 from app.classify import classify_in_chunks, classify_with_jev, classify_with_llm_judge
 
 GOLD_CSV = "data/gold_labels.csv"
@@ -154,6 +155,8 @@ def main():
     gold_rows = load_gold()
     log(f"# Classifier Evaluation Report\n")
     log(f"Evaluated against {len(gold_rows)} hand-labeled transcripts from `data/gold_labels.csv`.")
+    version = classifier_version.active()
+    log(f"Classifier version: {version.name} (`{version.id}`), see docs/classifier_versions.md.")
 
     jev_results = evaluate("Jev", classify_with_jev, gold_rows)
     llm_results = evaluate("LLM judge (gpt-4o-mini)", classify_with_llm_judge, gold_rows)

@@ -119,6 +119,7 @@ Later additions:
 - `content_purged_at`: when retention removed the conversation text (#17).
 - `team_id`: the uploader's team at upload (#56), or `NULL`. Set to `NULL` when the team is deleted.
 - `classified_chars`, `total_chars`, `classify_calls`: how much of the text the classifiers read, its length, and the calls it took (#53). Kept when the text is purged. Transcripts stored before #53 whose text was still there were given `min(length, 6000)`, their length and 1 on upgrade; `NULL` means unknown.
+- `classifier_version`: the classifier version the transcript was classified with (#92), a foreign key to `classifier_versions.id`; `legacy` for transcripts classified before versions existed. `classifier_versions` (`id`, `name`, `config`, `first_used_at`) holds each version's full configuration; see `docs/classifier_versions.md`.
 
 ### Team
 

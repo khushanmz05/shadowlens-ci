@@ -66,3 +66,9 @@ def test_partially_analysed_transcripts_are_named_and_counted():
 
 def test_no_partial_line_when_everything_was_analysed():
     assert b"Partially analysed" not in report_pdf.build_findings_pdf(RECORDS)
+
+
+def test_each_transcript_names_its_classifier_version():
+    pdf = report_pdf.build_findings_pdf([{**_t(8, privacy=0.05), "classifier_version_name": "2026-12-v1"}, _t(9, privacy=0.05)])
+    assert b"- Classifier: 2026-12-v1" in pdf
+    assert pdf.count(b"- Classifier:") == 1

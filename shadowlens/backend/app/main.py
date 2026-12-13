@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import (
     access, auth, db, classify, parsers, usage_metrics, trends, filters, validation,
-    retention, report_pdf, invitations, api_keys,
+    retention, report_pdf, invitations, api_keys, classifier_version,
 )
 
 # uvicorn.error is the logger uvicorn prints, so purge results show in the logs.
@@ -39,6 +39,10 @@ app.add_middleware(
 
 @app.on_event("startup")
 def startup():
+    # An unknown SHADOWLENS_CLASSIFIER_VERSION or an edited prompt stops the
+    # backend here rather than classifying with something unexpected (#92).
+    version = classifier_version.check_at_start_up()
+    logger.info("Classifier version %s (%s)", version.name, version.id)
     db.init_db()
     db.backfill_usage_metrics(
         usage_metrics.calculate_usage_metrics,

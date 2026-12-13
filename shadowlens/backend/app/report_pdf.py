@@ -108,6 +108,8 @@ def build_findings_pdf(transcripts: list[dict]) -> bytes:
             ])
             if partial_text(item):
                 lines.append((f"- {partial_text(item)}", 10))
+            if item.get("classifier_version_name"):
+                lines.append((f"- Classifier: {item['classifier_version_name']}", 10))
             lines.append(("", 10))
 
     wrapped_lines: list[tuple[str, int]] = []

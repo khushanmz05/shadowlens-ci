@@ -23,21 +23,23 @@ the API layer maps `ValueError` to a 422 response.
 
 import datetime
 
+from . import classifier_version
+
 SEVERITIES = ("flagged", "needs_review", "cleared")
 ILLEGAL_CATEGORIES = ("none", "fraud", "illegal_content", "policy_violation", "other")
 
-# Zone boundaries from docs/confidence_threshold.md.
-FLAG_THRESHOLD = 0.6
-REVIEW_THRESHOLD = 0.15
+# Zone boundaries (docs/confidence_threshold.md) come from the active
+# classifier version (#92), the same values the classifiers use.
 
 
 LEVEL_RANK = {"cleared": 0, "needs_review": 1, "flagged": 2}
 
 
 def _level(probability: float) -> str:
-    if probability >= FLAG_THRESHOLD:
+    thresholds = classifier_version.active().config["thresholds"]
+    if probability >= thresholds["flag"]:
         return "flagged"
-    if probability >= REVIEW_THRESHOLD:
+    if probability >= thresholds["review"]:
         return "needs_review"
     return "cleared"
 

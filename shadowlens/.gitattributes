@@ -1,0 +1,5 @@
+# Classifier prompts are hashed byte for byte (#92, backend/app/prompts/HASHES.json):
+# never convert their line endings, or the hash check stops the backend.
+backend/app/prompts/** -text
+backend/app/classifier_versions.json -text
+tests/fixtures/** -text

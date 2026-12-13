@@ -1,0 +1,9 @@
+{
+  "2026-12-v1": {
+    "description": "The configuration in use since #53 (chunks) and #87 (judge token limit); prompts and models unchanged since September 2026.",
+    "jev": {"model": "typesafe/jev-1.13", "questions": "v1"},
+    "judge": {"model": "openai/gpt-4o-mini", "prompt": "v1", "max_tokens": 300},
+    "thresholds": {"flag": 0.6, "review": 0.15},
+    "chunks": {"chars": 6000, "max": 10, "overlap": 500}
+  }
+}

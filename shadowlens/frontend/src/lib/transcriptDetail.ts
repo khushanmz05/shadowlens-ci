@@ -68,3 +68,8 @@ export function partialNotice(item: Coverage): string {
   if (!isPartial(item)) return ''
   return `The classifier read the first ${chars(item.classified_chars!)} of ${chars(item.total_chars!)} characters; a finding later in the conversation would not show here.`
 }
+
+/** "version 2026-12-v1", or '' when the version is unknown (#92). */
+export function classifierLabel(item: { classifier_version_name?: string | null }): string {
+  return item.classifier_version_name ? `version ${item.classifier_version_name}` : ''
+}
