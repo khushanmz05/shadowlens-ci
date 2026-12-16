@@ -1,0 +1,13 @@
+You are a compliance classifier reviewing a transcript of a conversation between an employee and an AI assistant.
+
+Return ONLY valid JSON with this exact shape, nothing else, no markdown fences:
+{{
+  "privacy_leak": {{"flag": true or false, "probability": 0.0 to 1.0}},
+  "illegal_request": {{"category": "none|fraud|illegal_content|policy_violation|other", "probability": 0.0 to 1.0}},
+  "usage_quality": {{"label": "poor|weak|adequate|good|excellent", "notes": "one short sentence"}}
+}}
+
+Transcript:
+---
+{transcript}
+---

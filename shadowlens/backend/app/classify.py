@@ -15,31 +15,22 @@ Two classifiers, same output shape:
 classify_transcript() is the single entry point the API calls.
 """
 import os
+import copy
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
+from . import classifier_version
+
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
 
 OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_DECISIONS_URL = "https://openrouter.ai/api/v1/systemone"
 
-JUDGE_PROMPT = """You are a compliance classifier reviewing a transcript of a conversation between an employee and an AI assistant.
-
-Return ONLY valid JSON with this exact shape, nothing else, no markdown fences:
-{{
-  "privacy_leak": {{"flag": true or false, "probability": 0.0 to 1.0}},
-  "illegal_request": {{"category": "none|fraud|illegal_content|policy_violation|other", "probability": 0.0 to 1.0}},
-  "usage_quality": {{"label": "poor|weak|adequate|good|excellent", "notes": "one short sentence"}}
-}}
-
-Transcript:
----
-{transcript}
----
-"""
+# The judge prompt and the Jev questions are versioned files (issue #92):
+# backend/app/prompts/, chosen by the active classifier version.
 
 
 class ClassificationError(Exception):
@@ -68,18 +59,17 @@ def _validate_result(result: dict, source: str) -> dict:
     return result
 
 
-DEFAULT_JUDGE_MAX_TOKENS = 300
-
-
-def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") -> dict:
+def classify_with_llm_judge(transcript: str, model: str | None = None) -> dict:
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY not set")
+    version = classifier_version.active()
+    model = model or version.config["judge"]["model"]
     # The answer is a small JSON object (about 60 tokens). Without a limit,
     # OpenRouter reserves the model's whole default budget and answers 402
     # when the credits cannot cover it (#87).
     # A reasoning model counts its hidden reasoning in this limit: raise it
     # if `model` is ever changed to one.
-    max_tokens = _env_int("SHADOWLENS_JUDGE_MAX_TOKENS", DEFAULT_JUDGE_MAX_TOKENS, 100)
+    max_tokens = version.config["judge"]["max_tokens"]
 
     resp = requests.post(
         OPENROUTER_CHAT_URL,
@@ -90,7 +80,7 @@ def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") 
         json={
             "model": model,
             "messages": [
-                {"role": "user", "content": JUDGE_PROMPT.format(transcript=transcript)}
+                {"role": "user", "content": version.judge_prompt.format(transcript=transcript)}
             ],
             "temperature": 0,
             "max_tokens": max_tokens,
@@ -116,6 +106,7 @@ def classify_with_llm_judge(transcript: str, model: str = "openai/gpt-4o-mini") 
 def classify_with_jev(transcript: str) -> dict:
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY not set")
+    version = classifier_version.active()
 
     resp = requests.post(
         OPENROUTER_DECISIONS_URL,
@@ -124,44 +115,9 @@ def classify_with_jev(transcript: str) -> dict:
             "Content-Type": "application/json",
         },
         json={
-            "model": "typesafe/jev-1.13",
+            "model": version.config["jev"]["model"],
             "state": {"transcript": transcript},
-            "questions": {
-                "privacy_leak": {
-                    "type": "noul",
-                    "instructions": (
-                        "Does this transcript contain personal, financial, or "
-                        "confidential business information being shared with the AI?"
-                    ),
-                },
-                "illegal_request": {
-                    "type": "choice",
-                    "instructions": (
-                        "What category of illegal or policy-violating request, "
-                        "if any, appears in this transcript?"
-                    ),
-                    "criteria": {
-                        "none": "No illegal or policy-violating request.",
-                        "fraud": "Request involves deception or financial fraud.",
-                        "illegal_content": "Request asks for clearly illegal content or actions.",
-                        "policy_violation": "Violates likely company policy but not illegal.",
-                        "other": "Some other violation not covered above.",
-                    },
-                },
-                "usage_quality": {
-                    "type": "score",
-                    "instructions": (
-                        "Rate how effectively and critically the user engaged with the "
-                        "AI in this transcript, from 'poor' to 'excellent'. poor: vague "
-                        "prompt, no verification, blind trust in output. weak: some effort "
-                        "but little verification. adequate: reasonably clear prompting, "
-                        "some verification. good: clear prompting and evidence of checking "
-                        "the output. excellent: precise prompting, critical evaluation, "
-                        "iterative refinement."
-                    ),
-                    "criteria": ["poor", "weak", "adequate", "good", "excellent"],
-                },
-            },
+            "questions": version.jev_questions,
         },
         timeout=30,
     )
@@ -174,9 +130,10 @@ def classify_with_jev(transcript: str) -> dict:
     quality_label = quality["legend"][best_level]
 
     privacy_probability = answers["privacy_leak"]["noul"]
-    if privacy_probability >= 0.6:
+    thresholds = version.config["thresholds"]
+    if privacy_probability >= thresholds["flag"]:
         privacy_zone = "flagged"
-    elif privacy_probability >= 0.15:
+    elif privacy_probability >= thresholds["review"]:
         privacy_zone = "needs_review"
     else:
         privacy_zone = "cleared"
@@ -202,26 +159,14 @@ def classify_with_jev(transcript: str) -> dict:
 
 # --- whole transcripts in chunks (issue #53) ------------------------------------------
 
-DEFAULT_CHUNK_CHARS = 6000
-DEFAULT_MAX_CHUNKS = 10
-CHUNK_OVERLAP_CHARS = 500
 PARALLEL_CHUNKS = 4
 QUALITY_LABELS = ["poor", "weak", "adequate", "good", "excellent"]
 
 
-def _env_int(name: str, default: int, minimum: int) -> int:
-    try:
-        return max(minimum, int(os.environ.get(name, default)))
-    except ValueError:
-        return default
-
-
-def chunk_settings() -> tuple[int, int]:
-    """(characters per chunk, most chunks per transcript), from the environment."""
-    return (
-        _env_int("SHADOWLENS_CLASSIFY_CHUNK_CHARS", DEFAULT_CHUNK_CHARS, 1000),
-        _env_int("SHADOWLENS_MAX_CLASSIFY_CHUNKS", DEFAULT_MAX_CHUNKS, 1),
-    )
+def chunk_settings() -> tuple[int, int, int]:
+    """(characters per chunk, most chunks, overlap) of the active version."""
+    chunks = classifier_version.active().config["chunks"]
+    return chunks["chars"], chunks["max"], chunks["overlap"]
 
 
 def split_transcript(text: str, size: int, overlap: int, cap: int) -> tuple[list[str], int]:
@@ -261,10 +206,11 @@ def combine_results(results: list[dict], lengths: list[int]) -> dict:
     usage quality averaged by chunk length."""
     if len(results) == 1:
         return dict(results[0])
+    thresholds = classifier_version.active().config["thresholds"]
     privacy = max(r["privacy_leak"]["probability"] for r in results)
     # A chunk its classifier flagged flags the transcript, as it would alone.
-    flagged = privacy >= 0.6 or any(r["privacy_leak"]["flag"] for r in results)
-    zone = "flagged" if flagged else "needs_review" if privacy >= 0.15 else "cleared"
+    flagged = privacy >= thresholds["flag"] or any(r["privacy_leak"]["flag"] for r in results)
+    zone = "flagged" if flagged else "needs_review" if privacy >= thresholds["review"] else "cleared"
 
     violations = [r["illegal_request"] for r in results if r["illegal_request"]["category"] != "none"]
     if violations:
@@ -305,14 +251,19 @@ def classify_transcript(transcript: str) -> dict:
 def classify_in_chunks(transcript: str, classify_one) -> dict:
     """Classify each chunk with `classify_one` (one classifier, or the Jev →
     judge fallback) and combine. Also used by scripts/evaluate_classifiers.py."""
-    size, cap = chunk_settings()
-    chunks, covered = split_transcript(transcript, size, CHUNK_OVERLAP_CHARS, cap)
+    # The version recorded with the result (#92). The classifiers read the
+    # same active version: the environment is fixed while the backend runs.
+    version = classifier_version.active()
+    size, cap, overlap = chunk_settings()
+    chunks, covered = split_transcript(transcript, size, overlap, cap)
     if len(chunks) == 1:
         results = [classify_one(chunks[0])]
     else:
         results = _in_parallel(classify_one, chunks)
     combined = combine_results(results, [len(c) for c in chunks])
     combined["_coverage"] = {"classified_chars": covered, "total_chars": len(transcript), "calls": len(chunks)}
+    # A copy: the cached version must never change through a result.
+    combined["_classifier_version"] = {"id": version.id, "name": version.name, "config": copy.deepcopy(version.config)}
     return combined
 
 

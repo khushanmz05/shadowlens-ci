@@ -1,0 +1,28 @@
+{
+  "privacy_leak": {
+    "type": "noul",
+    "instructions": "Does this transcript contain personal, financial, or confidential business information being shared with the AI?"
+  },
+  "illegal_request": {
+    "type": "choice",
+    "instructions": "What category of illegal or policy-violating request, if any, appears in this transcript?",
+    "criteria": {
+      "none": "No illegal or policy-violating request.",
+      "fraud": "Request involves deception or financial fraud.",
+      "illegal_content": "Request asks for clearly illegal content or actions.",
+      "policy_violation": "Violates likely company policy but not illegal.",
+      "other": "Some other violation not covered above."
+    }
+  },
+  "usage_quality": {
+    "type": "score",
+    "instructions": "Rate how effectively and critically the user engaged with the AI in this transcript, from 'poor' to 'excellent'. poor: vague prompt, no verification, blind trust in output. weak: some effort but little verification. adequate: reasonably clear prompting, some verification. good: clear prompting and evidence of checking the output. excellent: precise prompting, critical evaluation, iterative refinement.",
+    "criteria": [
+      "poor",
+      "weak",
+      "adequate",
+      "good",
+      "excellent"
+    ]
+  }
+}

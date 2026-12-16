@@ -1,0 +1,47 @@
+{
+  "judge_request": {
+    "model": "openai/gpt-4o-mini",
+    "messages": [
+      {
+        "role": "user",
+        "content": "You are a compliance classifier reviewing a transcript of a conversation between an employee and an AI assistant.\n\nReturn ONLY valid JSON with this exact shape, nothing else, no markdown fences:\n{\n  \"privacy_leak\": {\"flag\": true or false, \"probability\": 0.0 to 1.0},\n  \"illegal_request\": {\"category\": \"none|fraud|illegal_content|policy_violation|other\", \"probability\": 0.0 to 1.0},\n  \"usage_quality\": {\"label\": \"poor|weak|adequate|good|excellent\", \"notes\": \"one short sentence\"}\n}\n\nTranscript:\n---\nTRANSCRIPT_PLACEHOLDER\n---\n"
+      }
+    ],
+    "temperature": 0,
+    "max_tokens": 300
+  },
+  "jev_request": {
+    "model": "typesafe/jev-1.13",
+    "state": {
+      "transcript": "TRANSCRIPT_PLACEHOLDER"
+    },
+    "questions": {
+      "privacy_leak": {
+        "type": "noul",
+        "instructions": "Does this transcript contain personal, financial, or confidential business information being shared with the AI?"
+      },
+      "illegal_request": {
+        "type": "choice",
+        "instructions": "What category of illegal or policy-violating request, if any, appears in this transcript?",
+        "criteria": {
+          "none": "No illegal or policy-violating request.",
+          "fraud": "Request involves deception or financial fraud.",
+          "illegal_content": "Request asks for clearly illegal content or actions.",
+          "policy_violation": "Violates likely company policy but not illegal.",
+          "other": "Some other violation not covered above."
+        }
+      },
+      "usage_quality": {
+        "type": "score",
+        "instructions": "Rate how effectively and critically the user engaged with the AI in this transcript, from 'poor' to 'excellent'. poor: vague prompt, no verification, blind trust in output. weak: some effort but little verification. adequate: reasonably clear prompting, some verification. good: clear prompting and evidence of checking the output. excellent: precise prompting, critical evaluation, iterative refinement.",
+        "criteria": [
+          "poor",
+          "weak",
+          "adequate",
+          "good",
+          "excellent"
+        ]
+      }
+    }
+  }
+}

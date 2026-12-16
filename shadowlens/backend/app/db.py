@@ -13,6 +13,7 @@ import os
 from . import invitations as invitation_rules
 from . import retention
 from . import access
+from . import classifier_version
 
 
 # Organisation that existing data and the first admin belong to by default.
@@ -396,6 +397,23 @@ def init_db():
                 conn.execute(f"ALTER TABLE transcripts ADD COLUMN {column} INTEGER")
         _run_once(conn, "mark_partially_classified", _mark_partially_classified)
 
+        # Classifier versions (#92): the configuration behind each finding.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS classifier_versions (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                config TEXT NOT NULL,
+                first_used_at TEXT NOT NULL
+            )
+        """)
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(transcripts)")}
+        if "classifier_version" not in columns:
+            conn.execute(
+                "ALTER TABLE transcripts ADD COLUMN classifier_version TEXT"
+                " REFERENCES classifier_versions(id)"
+            )
+        _run_once(conn, "legacy_classifier_version", _legacy_classifier_version)
+
         conn.commit()
     except Exception:
         conn.rollback()
@@ -404,6 +422,19 @@ def init_db():
         conn.close()
 
 
+
+
+def _legacy_classifier_version(conn):
+    """Transcripts classified before #92 get the honest 'legacy' version."""
+    conn.execute(
+        "INSERT OR IGNORE INTO classifier_versions (id, name, config, first_used_at) VALUES (?, ?, ?, ?)",
+        (classifier_version.LEGACY_ID, classifier_version.LEGACY_NAME,
+         json.dumps(classifier_version.LEGACY_CONFIG), _utc_now_iso()),
+    )
+    conn.execute(
+        "UPDATE transcripts SET classifier_version = ? WHERE classifier_version IS NULL",
+        (classifier_version.LEGACY_ID,),
+    )
 
 
 def _mark_partially_classified(conn):
@@ -518,8 +549,16 @@ def save_transcript(
     """Store a classified transcript. Raises DuplicateExternalId when the
     organisation already has a transcript with this external id (#61)."""
     coverage = result.get("_coverage") or {}
+    version = result.get("_classifier_version") or {}
     conn = get_conn()
     try:
+        if version.get("id"):
+            # Recorded once, the first time a version classifies something.
+            conn.execute(
+                "INSERT OR IGNORE INTO classifier_versions (id, name, config, first_used_at)"
+                " VALUES (?, ?, ?, ?)",
+                (version["id"], version["name"], json.dumps(version["config"], sort_keys=True), _utc_now_iso()),
+            )
         cur = conn.execute(
             """
             INSERT INTO transcripts
@@ -528,8 +567,8 @@ def save_transcript(
                  illegal_request_prob, usage_quality_label, classifier_used,
                  raw_result, organisation_id, uploaded_by_user_id,
                  usage_metrics, uploaded_by_api_key_id, external_id, source,
-                 classified_chars, total_chars, classify_calls, team_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                 classified_chars, total_chars, classify_calls, classifier_version, team_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     (SELECT team_id FROM team_memberships
                      WHERE organisation_id = ? AND user_id = ?))
             """,
@@ -557,6 +596,7 @@ def save_transcript(
                 coverage.get("classified_chars"),
                 coverage.get("total_chars"),
                 coverage.get("calls"),
+                version.get("id"),
                 organisation_id,
                 uploaded_by_user_id,
             ),
@@ -609,8 +649,10 @@ def list_transcripts() -> list:
                    t.uploaded_by_user_id,
                    COALESCE(up.display_name, up.email, 'API key ' || k.name),
                    t.team_id, tm.name,
-                   t.classified_chars, t.total_chars, t.classify_calls
+                   t.classified_chars, t.total_chars, t.classify_calls,
+                   t.classifier_version, cvn.name
             FROM transcripts AS t
+            LEFT JOIN classifier_versions AS cvn ON cvn.id = t.classifier_version
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
             LEFT JOIN users AS up ON up.id = t.uploaded_by_user_id
             LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
@@ -626,6 +668,7 @@ def list_transcripts() -> list:
             "usage_metrics", "organisation_id", "organisation_name",
             "uploaded_by_user_id", "uploaded_by_name", "team_id", "team_name",
             "classified_chars", "total_chars", "classify_calls",
+            "classifier_version", "classifier_version_name",
         ]
 
         records = [dict(zip(cols, row)) for row in rows]
@@ -772,8 +815,10 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.organisation_id, t.uploaded_by_user_id,
                    COALESCE(u.display_name, u.email, 'API key ' || k.name),
                    t.uploaded_by_api_key_id, t.team_id,
-                   t.classified_chars, t.total_chars, t.classify_calls
+                   t.classified_chars, t.total_chars, t.classify_calls,
+                   t.classifier_version, cvn.name
             FROM transcripts AS t
+            LEFT JOIN classifier_versions AS cvn ON cvn.id = t.classifier_version
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
             LEFT JOIN organisations AS org ON org.id = t.organisation_id
@@ -795,6 +840,7 @@ def get_transcript(transcript_id: int) -> dict | None:
             "organisation_id", "uploaded_by_user_id", "uploaded_by_name",
             "uploaded_by_api_key_id", "team_id",
             "classified_chars", "total_chars", "classify_calls",
+            "classifier_version", "classifier_version_name",
         ]
         record = dict(zip(columns, row))
         _attach_verdicts(conn, [record])

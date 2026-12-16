@@ -1,7 +1,7 @@
 // Unit tests for the Transcript detail helpers (issue #67, PR 3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analysedText, contentState, isPartial, partialNotice, retentionLine, roleLabel } from '../src/lib/transcriptDetail.ts'
+import { analysedText, classifierLabel, contentState, isPartial, partialNotice, retentionLine, roleLabel } from '../src/lib/transcriptDetail.ts'
 import type { TranscriptDetail } from '../src/lib/types.ts'
 
 const d = (partial: Partial<TranscriptDetail>): TranscriptDetail => ({ id: 1, filename: 'a.txt', ...partial })
@@ -57,4 +57,10 @@ test('how much of the text the classifiers saw (#53)', () => {
   assert.equal(partialNotice({ classified_chars: 900, total_chars: 900 }), '')
   assert.equal(analysedText({}), 'Unavailable')
   assert.equal(isPartial({ classified_chars: null, total_chars: 900 }), false)
+})
+
+test('the classifier version behind the findings (#92)', () => {
+  assert.equal(classifierLabel({ classifier_version_name: '2026-12-v1' }), 'version 2026-12-v1')
+  assert.equal(classifierLabel({ classifier_version_name: 'legacy (before versioning)' }), 'version legacy (before versioning)')
+  assert.equal(classifierLabel({}), '')
 })

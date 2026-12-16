@@ -306,6 +306,12 @@ Without a limit, OpenRouter reserves the model's whole default budget and
 refuses the call with 402 when the account's credits are low (#87). An answer
 cut by the limit fails with a clear error.
 
+**Classifier versions (#92):** the prompts, models, thresholds and chunk
+settings form a versioned configuration (`SHADOWLENS_CLASSIFIER_VERSION`, default
+the latest). Every transcript records its version, shown on its page and in its
+PDF. Prompts are files that are never edited in place. See
+`docs/classifier_versions.md`.
+
 ### API keys
 
 Other systems can send transcripts to an organisation with an API key instead
