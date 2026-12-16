@@ -19,7 +19,7 @@ import { getJson, sendJson } from '@/lib/api'
 import { unknownMetric } from '@/lib/format'
 import { parseServerTime } from '@/lib/time'
 import { viewedAt, viewerName } from '@/lib/permissions'
-import { analysedText, classifierLabel, isPartial, partialNotice, retentionLine } from '@/lib/transcriptDetail'
+import { analysedText, classifierLabel, isPartial, missingConfidenceText, partialNotice, retentionLine } from '@/lib/transcriptDetail'
 import type { TranscriptDetail } from '@/lib/types'
 
 // One transcript (issue #67, spec §8): the verdict summary first, then the
@@ -123,7 +123,7 @@ function TranscriptDetailPage() {
               <HazardLabel hazard={item.hazard}/>
               {item.confidence != null
                 ? <span className="text-ink tabular-nums">{formatConfidence(item.confidence)} confidence</span>
-                : <span className="text-sm text-muted-ink">Confidence unavailable</span>}
+                : <span className="text-sm text-muted-ink">{missingConfidenceText(item.level)}</span>}
             </div>
           </div>
           <div className="grid gap-1.5">
