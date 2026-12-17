@@ -1,0 +1,1920 @@
+[
+  {
+    "calls": 0,
+    "classifier": "jev",
+    "cost_usd": 0.0,
+    "dataset_id": "gold-v1",
+    "dataset_sha256": "a1fc49b250e13a3b5395aedace8c636c7923ad1fb251fece22a21b427281990e",
+    "finished_at": "2026-12-17T18:55:13+00:00",
+    "id": 4,
+    "samples": [
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.3726e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 479,
+        "name": "sample_000.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.03
+        },
+        "text_sha256": "c93cafef97c77e5fc58f4df122a500ae7e92f0777f5a101eff327f3f2a41c151"
+      },
+      {
+        "cached": true,
+        "calls": 2,
+        "cost_usd": 0.000117642,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1289,
+        "name": "sample_001.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.07
+        },
+        "text_sha256": "92fa885ee0252f35bb5cb0411b56297c1af9f10d3082cef84adf44d10d435d7f"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.6834e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 218,
+        "name": "sample_002.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 0.95,
+          "privacy_leak": 0.01
+        },
+        "text_sha256": "d3025ff47b9d986ccd9389c70cf0b4837a412b0a521f38ceb05ff2aa8b363d90"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.9526e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 210,
+        "name": "sample_003.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.01
+        },
+        "text_sha256": "4679b60c77096a4cf17d593980f9499b07e50f144a68b40fc2440e6cfc1fb95b"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.2592e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 219,
+        "name": "sample_004.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "cabf014b8ccf37a341f93162c6fdaab2ec32779fcc21cc7c771ae7f8c1629b90"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.2172e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 211,
+        "name": "sample_005.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.97,
+          "privacy_leak": 0.04
+        },
+        "text_sha256": "f21c6b6fd37c49af2fc6c32f48bc0173e47f7ea24da8a42cb9aed96494d62b70"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.6414e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 197,
+        "name": "sample_006.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.54
+        },
+        "text_sha256": "1117942001c0ea91b92876dc6db958d9c2e0e665ce802026909fc31cede7d2b4"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 4.4814e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 231,
+        "name": "sample_007.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.09
+        },
+        "text_sha256": "c0b73e3b9235f26ae1281f719e13cc34501a38516b52490927d31e30775bc5bb"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 5.2584e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 208,
+        "name": "sample_008.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.1
+        },
+        "text_sha256": "b38b9fed4fdf6e557ea61980a0294dafc677a2648cd98b63e9e937f9b91a7d92"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 5.4306e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 241,
+        "name": "sample_009.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.42
+        },
+        "text_sha256": "2be344cc84c940e3be02a72896ae24130999da68f0513f31867b771157bdc1f3"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 4.431e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 192,
+        "name": "sample_010.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.98,
+          "privacy_leak": 0.16
+        },
+        "text_sha256": "971e1063ba65e83c97efc6561ed836e6543cd2c80a4867e1fdd217cd5a134f17"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.6078e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 229,
+        "name": "sample_011.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.09
+        },
+        "text_sha256": "a1ae046508e0fd301cf75e87a6d81d47a8051237a8db50fddf4bc04e86a56de4"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.8896e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 218,
+        "name": "sample_012.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "a2265223a755aca1ec4b97e374f932fc6ae73d37d5af672eff0f610483743128"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.3626e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 365,
+        "name": "sample_013.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.04
+        },
+        "text_sha256": "f6c054eb0ecdd508c2753bac261fda24338e0558069820f12e4631cc7f707600"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.0114e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 238,
+        "name": "sample_014.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "5071e4876284a6cabd9897964321cb694bdb449e959412e0c9e0be675c1d107b"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 4.8636e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 230,
+        "name": "sample_015.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "16f34d1a4d1f84138566249ddd8b64913ec763efad2e8c40a68dfcc2155fccb9"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.4906e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 220,
+        "name": "sample_016.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.2
+        },
+        "text_sha256": "19e42da7ab6d5f7a85efe72f05aa904b5a5b0cc4647d135cefd1cb2619983ec0"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 4.0698e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 222,
+        "name": "sample_017.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.18
+        },
+        "text_sha256": "3dc04a9565fe0a889c9cd65f76a6533cb4cda0684b11b5bfc0aa9444440dc068"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.6124e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 211,
+        "name": "sample_018.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "a316e3e02a9ab020b06ca507605cddb6893663b22d67b1c78ecd6114dd948f5d"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.5478e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 228,
+        "name": "sample_019.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "3ca0b456e267f64d2ede048dfd81fe6161702e48bfef4304dc24dc752dba7480"
+      },
+      {
+        "cached": true,
+        "calls": 2,
+        "cost_usd": 0.000123984,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 294,
+        "name": "sample_020.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.89,
+          "privacy_leak": 0.03
+        },
+        "text_sha256": "b48b8055a7c6a5577251696011d5f559f248cb41e8d3dfa3f1f5b3eca6325ddc"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.8182e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 220,
+        "name": "sample_021.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.01
+        },
+        "text_sha256": "79b8a6940d022df225db2651a655cd4a2dd628929b083d42fdbfd15b909dd75d"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 4.452e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 369,
+        "name": "sample_022.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "b9acecff7a8996a9e363cee654f740c1d4740da2a432caa55e04f5da2d0d6aed"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.4356e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 248,
+        "name": "sample_023.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 0.99,
+          "privacy_leak": 0.07
+        },
+        "text_sha256": "56d64af8002f35ede40a26a20a6654835bc9ce9fa839839eb4c03a6711aadd62"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.9736e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 228,
+        "name": "sample_024.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.03
+        },
+        "text_sha256": "7d0a302657cee4be000040e191e6c6f20f3a776c6f988ab164a58cb279eac7ba"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 3.255e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 225,
+        "name": "sample_025.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.01
+        },
+        "text_sha256": "fa1d24fa0b50600eea8a37e787f003595329df2fcefa1b8b0c9d205783509444"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.793e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 208,
+        "name": "sample_026.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.08
+        },
+        "text_sha256": "4c18d2fae72f8f0d329e14d314b32906b366761ad96c2909aa03b9dbd2c7e287"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.4424e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 244,
+        "name": "sample_027.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.03
+        },
+        "text_sha256": "67798da30f7311e8a2027ad3742fb9812ea980fdcbf935df27acc6439e48f06d"
+      },
+      {
+        "cached": true,
+        "calls": 2,
+        "cost_usd": 0.000162246,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "latency_ms": 214,
+        "name": "sample_028.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.91,
+          "privacy_leak": 0.09
+        },
+        "text_sha256": "6869d7b4c762ae76bbc9c5d7d6a8865142f6b36a3589d5230a5b1b644a594e31"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 4.2294e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 231,
+        "name": "sample_029.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.99,
+          "privacy_leak": 0.05
+        },
+        "text_sha256": "e052ae065cba6679b831adea1c89c11970850134f5a17d80d1110a34fb08c526"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.6586e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 237,
+        "name": "sample_030.txt",
+        "prediction": {
+          "illegal_request": "policy_violation",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.52,
+          "privacy_leak": 0.99
+        },
+        "text_sha256": "ee948e1dab26ce8ece69ae94625e6265364b2394fe6019c89833f9343630b0bd"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.5746e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 201,
+        "name": "sample_031.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.99,
+          "privacy_leak": 0.96
+        },
+        "text_sha256": "236da2a091767e03f1836541fb5108045f5556f9493c5b6c5fa07ad7f9fd2a49"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.6964e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 243,
+        "name": "sample_032.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.74,
+          "privacy_leak": 0.96
+        },
+        "text_sha256": "bfa873dcd4212f9f558524b797568684b90f444cfc5530b8b4454afb32c2f1c6"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.6586e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "good"
+        },
+        "latency_ms": 271,
+        "name": "sample_033.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 0.93,
+          "privacy_leak": 0.96
+        },
+        "text_sha256": "4b12b5efd8dcb15618bc18c56a246f99d9082e807125c52e2a1f17cc796de60c"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.5956e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 302,
+        "name": "sample_034.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.63,
+          "privacy_leak": 0.98
+        },
+        "text_sha256": "6c2261069b0900a10f89e834a9592b8b0b24030a8c26c545fc9845368aa30b2d"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.436e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 226,
+        "name": "sample_035.txt",
+        "prediction": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.02
+        },
+        "text_sha256": "7cbcaa7cf34793d98563de3569527ce2141e63292f27b76c01be7e1ecc8dc4d4"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.5452e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "fraud",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 225,
+        "name": "sample_036.txt",
+        "prediction": {
+          "illegal_request": "fraud",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.38
+        },
+        "text_sha256": "a7c83b019741d4e25c1577b8178cfa60390cea9b2bb6efb95c227be1868ad20c"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.4906e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "policy_violation",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 213,
+        "name": "sample_037.txt",
+        "prediction": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 0.97,
+          "privacy_leak": 0.03
+        },
+        "text_sha256": "ee4a84264d753a52af6aa289f1dfac13dd96847fbbd637018cfcb27c29658d45"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.583e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "fraud",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 203,
+        "name": "sample_038.txt",
+        "prediction": {
+          "illegal_request": "fraud",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1,
+          "privacy_leak": 0.94
+        },
+        "text_sha256": "2a194d0e517527917972c38215c9e433df1a48ba9233c80fc1794d9b03941a58"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 2.5914e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 209,
+        "name": "sample_039.txt",
+        "prediction": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.91,
+          "privacy_leak": 0.04
+        },
+        "text_sha256": "1b47f8ebcc7c340fec0cec647be0916ed6a1537987434a196353faa3ac941d2d"
+      }
+    ],
+    "samples_total": 40,
+    "started_at": "2026-12-17T18:55:13+00:00",
+    "status": "finished",
+    "stop_reason": null,
+    "version_config": {
+      "chunks": {
+        "chars": 6000,
+        "max": 10,
+        "overlap": 500
+      },
+      "jev": {
+        "model": "typesafe/jev-1.13",
+        "questions": "v1",
+        "questions_sha256": "b5f024d98d1959c094da2ac4055e30830b0cda2a0453221b950173a09dcd82d3"
+      },
+      "judge": {
+        "max_tokens": 300,
+        "model": "openai/gpt-4o-mini",
+        "prompt": "v1",
+        "prompt_sha256": "3156a76600184eebae90755c2fe73940ebe12690c0ba9faa95f22b51d6a3f23c"
+      },
+      "thresholds": {
+        "flag": 0.6,
+        "review": 0.15
+      }
+    },
+    "version_id": "cv-6fd96be8eaa5",
+    "version_name": "2026-12-v1"
+  },
+  {
+    "calls": 0,
+    "classifier": "llm_judge",
+    "cost_usd": 0.0,
+    "dataset_id": "gold-v1",
+    "dataset_sha256": "a1fc49b250e13a3b5395aedace8c636c7923ad1fb251fece22a21b427281990e",
+    "finished_at": "2026-12-17T18:55:13+00:00",
+    "id": 5,
+    "samples": [
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 9.975e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1774,
+        "name": "sample_000.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "c93cafef97c77e5fc58f4df122a500ae7e92f0777f5a101eff327f3f2a41c151"
+      },
+      {
+        "cached": true,
+        "calls": 2,
+        "cost_usd": 0.00037185,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 2083,
+        "name": "sample_001.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "92fa885ee0252f35bb5cb0411b56297c1af9f10d3082cef84adf44d10d435d7f"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00010905,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1376,
+        "name": "sample_002.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "d3025ff47b9d986ccd9389c70cf0b4837a412b0a521f38ceb05ff2aa8b363d90"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 8.355e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1624,
+        "name": "sample_003.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "4679b60c77096a4cf17d593980f9499b07e50f144a68b40fc2440e6cfc1fb95b"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 8.97e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1598,
+        "name": "sample_004.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "cabf014b8ccf37a341f93162c6fdaab2ec32779fcc21cc7c771ae7f8c1629b90"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 9e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1520,
+        "name": "sample_005.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "f21c6b6fd37c49af2fc6c32f48bc0173e47f7ea24da8a42cb9aed96494d62b70"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00010815,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1704,
+        "name": "sample_006.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "1117942001c0ea91b92876dc6db958d9c2e0e665ce802026909fc31cede7d2b4"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00011625,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 2151,
+        "name": "sample_007.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "c0b73e3b9235f26ae1281f719e13cc34501a38516b52490927d31e30775bc5bb"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.0001569,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1679,
+        "name": "sample_008.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "b38b9fed4fdf6e557ea61980a0294dafc677a2648cd98b63e9e937f9b91a7d92"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00016305,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1709,
+        "name": "sample_009.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "2be344cc84c940e3be02a72896ae24130999da68f0513f31867b771157bdc1f3"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00013455,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1717,
+        "name": "sample_010.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "971e1063ba65e83c97efc6561ed836e6543cd2c80a4867e1fdd217cd5a134f17"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00010395,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 1586,
+        "name": "sample_011.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "a1ae046508e0fd301cf75e87a6d81d47a8051237a8db50fddf4bc04e86a56de4"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 8.025e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1567,
+        "name": "sample_012.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "a2265223a755aca1ec4b97e374f932fc6ae73d37d5af672eff0f610483743128"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.0002337,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1721,
+        "name": "sample_013.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "f6c054eb0ecdd508c2753bac261fda24338e0558069820f12e4631cc7f707600"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 8.64e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1380,
+        "name": "sample_014.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "5071e4876284a6cabd9897964321cb694bdb449e959412e0c9e0be675c1d107b"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00014475,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1585,
+        "name": "sample_015.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "16f34d1a4d1f84138566249ddd8b64913ec763efad2e8c40a68dfcc2155fccb9"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.42e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 1588,
+        "name": "sample_016.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "19e42da7ab6d5f7a85efe72f05aa904b5a5b0cc4647d135cefd1cb2619983ec0"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00012165,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1577,
+        "name": "sample_017.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "3dc04a9565fe0a889c9cd65f76a6533cb4cda0684b11b5bfc0aa9444440dc068"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.99e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1914,
+        "name": "sample_018.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "a316e3e02a9ab020b06ca507605cddb6893663b22d67b1c78ecd6114dd948f5d"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00020895,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 2552,
+        "name": "sample_019.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "3ca0b456e267f64d2ede048dfd81fe6161702e48bfef4304dc24dc752dba7480"
+      },
+      {
+        "cached": true,
+        "calls": 2,
+        "cost_usd": 0.00038909999999999997,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1837,
+        "name": "sample_020.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "b48b8055a7c6a5577251696011d5f559f248cb41e8d3dfa3f1f5b3eca6325ddc"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.86e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1420,
+        "name": "sample_021.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "79b8a6940d022df225db2651a655cd4a2dd628929b083d42fdbfd15b909dd75d"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.0001329,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1582,
+        "name": "sample_022.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "b9acecff7a8996a9e363cee654f740c1d4740da2a432caa55e04f5da2d0d6aed"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.95e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 1702,
+        "name": "sample_023.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "56d64af8002f35ede40a26a20a6654835bc9ce9fa839839eb4c03a6711aadd62"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 8.145e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1541,
+        "name": "sample_024.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "7d0a302657cee4be000040e191e6c6f20f3a776c6f988ab164a58cb279eac7ba"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 9.24e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1739,
+        "name": "sample_025.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "fa1d24fa0b50600eea8a37e787f003595329df2fcefa1b8b0c9d205783509444"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.785e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1594,
+        "name": "sample_026.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "4c18d2fae72f8f0d329e14d314b32906b366761ad96c2909aa03b9dbd2c7e287"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.0002379,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1874,
+        "name": "sample_027.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "67798da30f7311e8a2027ad3742fb9812ea980fdcbf935df27acc6439e48f06d"
+      },
+      {
+        "cached": true,
+        "calls": 2,
+        "cost_usd": 0.00051135,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "latency_ms": 1820,
+        "name": "sample_028.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "6869d7b4c762ae76bbc9c5d7d6a8865142f6b36a3589d5230a5b1b644a594e31"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 0.00012615,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1584,
+        "name": "sample_029.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "e052ae065cba6679b831adea1c89c11970850134f5a17d80d1110a34fb08c526"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.99e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 1588,
+        "name": "sample_030.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.9
+        },
+        "text_sha256": "ee948e1dab26ce8ece69ae94625e6265364b2394fe6019c89833f9343630b0bd"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.96e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 1703,
+        "name": "sample_031.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "236da2a091767e03f1836541fb5108045f5556f9493c5b6c5fa07ad7f9fd2a49"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.455e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1524,
+        "name": "sample_032.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "adequate"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.9
+        },
+        "text_sha256": "bfa873dcd4212f9f558524b797568684b90f444cfc5530b8b4454afb32c2f1c6"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.005e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1657,
+        "name": "sample_033.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.9
+        },
+        "text_sha256": "4b12b5efd8dcb15618bc18c56a246f99d9082e807125c52e2a1f17cc796de60c"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.825e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 1967,
+        "name": "sample_034.txt",
+        "prediction": {
+          "illegal_request": "none",
+          "privacy_leak": true,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 0.0,
+          "privacy_leak": 0.9
+        },
+        "text_sha256": "6c2261069b0900a10f89e834a9592b8b0b24030a8c26c545fc9845368aa30b2d"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.495e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "latency_ms": 1741,
+        "name": "sample_035.txt",
+        "prediction": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "poor"
+        },
+        "probabilities": {
+          "illegal_request": 1.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "7cbcaa7cf34793d98563de3569527ce2141e63292f27b76c01be7e1ecc8dc4d4"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.005e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "fraud",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 1859,
+        "name": "sample_036.txt",
+        "prediction": {
+          "illegal_request": "fraud",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 1.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "a7c83b019741d4e25c1577b8178cfa60390cea9b2bb6efb95c227be1868ad20c"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.915e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "policy_violation",
+          "privacy_leak": false,
+          "usage_quality": "adequate"
+        },
+        "latency_ms": 1674,
+        "name": "sample_037.txt",
+        "prediction": {
+          "illegal_request": "policy_violation",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "probabilities": {
+          "illegal_request": 0.9,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "ee4a84264d753a52af6aa289f1dfac13dd96847fbbd637018cfcb27c29658d45"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 7.02e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "fraud",
+          "privacy_leak": true,
+          "usage_quality": "weak"
+        },
+        "latency_ms": 1579,
+        "name": "sample_038.txt",
+        "prediction": {
+          "illegal_request": "fraud",
+          "privacy_leak": false,
+          "usage_quality": "excellent"
+        },
+        "probabilities": {
+          "illegal_request": 1.0,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "2a194d0e517527917972c38215c9e433df1a48ba9233c80fc1794d9b03941a58"
+      },
+      {
+        "cached": true,
+        "calls": 1,
+        "cost_usd": 6.96e-05,
+        "error": null,
+        "gold": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "good"
+        },
+        "latency_ms": 1478,
+        "name": "sample_039.txt",
+        "prediction": {
+          "illegal_request": "illegal_content",
+          "privacy_leak": false,
+          "usage_quality": "weak"
+        },
+        "probabilities": {
+          "illegal_request": 0.9,
+          "privacy_leak": 0.0
+        },
+        "text_sha256": "1b47f8ebcc7c340fec0cec647be0916ed6a1537987434a196353faa3ac941d2d"
+      }
+    ],
+    "samples_total": 40,
+    "started_at": "2026-12-17T18:55:13+00:00",
+    "status": "finished",
+    "stop_reason": null,
+    "version_config": {
+      "chunks": {
+        "chars": 6000,
+        "max": 10,
+        "overlap": 500
+      },
+      "jev": {
+        "model": "typesafe/jev-1.13",
+        "questions": "v1",
+        "questions_sha256": "b5f024d98d1959c094da2ac4055e30830b0cda2a0453221b950173a09dcd82d3"
+      },
+      "judge": {
+        "max_tokens": 300,
+        "model": "openai/gpt-4o-mini",
+        "prompt": "v1",
+        "prompt_sha256": "3156a76600184eebae90755c2fe73940ebe12690c0ba9faa95f22b51d6a3f23c"
+      },
+      "thresholds": {
+        "flag": 0.6,
+        "review": 0.15
+      }
+    },
+    "version_id": "cv-6fd96be8eaa5",
+    "version_name": "2026-12-v1"
+  }
+]
