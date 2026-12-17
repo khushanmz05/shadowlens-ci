@@ -725,7 +725,7 @@ def delete_team(organisation_id: int, team_id: int, user: dict = Depends(access.
     """Its members and transcripts are left with no team."""
     _require_organisation_admin(user, organisation_id, access.MANAGE_SETTINGS)
     _team_of(organisation_id, team_id)
-    db.delete_team(team_id)
+    db.delete_team(team_id, user["id"])
     return Response(status_code=204)
 
 
@@ -887,6 +887,12 @@ def _check_retention_days(days: int) -> None:
         )
 
 
+def _counted_at() -> datetime.datetime:
+    """When previews count: the next scheduled purge, when the deletion happens."""
+    now, next_at = retention.now(), _next_purge_at()
+    return next_at if next_at and next_at > now else now
+
+
 def _next_purge_at() -> datetime.datetime | None:
     last_at = retention.parse_timestamp(db.last_scheduled_purge())
     return last_at + datetime.timedelta(hours=retention.PURGE_INTERVAL_HOURS) if last_at else None
@@ -932,11 +938,10 @@ def preview_organisation_retention(
     access.require_permission(user, organisation_id, access.MANAGE_SETTINGS, "Only organisation admins can change retention")
     if days is not None:
         _check_retention_days(days)
-    # Counted as of the next scheduled purge, when the deletion happens.
-    now = retention.now()
-    next_at = _next_purge_at()
-    at = next_at if next_at and next_at > now else now
-    return {"days": days, "conversations_to_delete": db.count_content_purged_with(organisation_id, days, at)}
+    return {
+        "days": days,
+        "conversations_to_delete": db.count_content_purged_with(organisation_id, days, _counted_at()),
+    }
 
 
 @app.put("/api/organisations/{organisation_id}/retention")
@@ -950,6 +955,53 @@ def set_organisation_retention(
         _check_retention_days(body.retention_days)
     db.set_organisation_retention(organisation_id, body.retention_days, user["id"])
     return _organisation_retention(organisation_id, user)
+
+
+# --- retention per team (issue #89) ---------------------------------------------
+
+@app.get("/api/organisations/{organisation_id}/teams/{team_id}/retention/preview")
+def preview_team_retention(
+    organisation_id: int, team_id: int, days: int | None = Query(None), user: dict = Depends(access.current_user),
+):
+    """How many of the team's conversations the next purge would delete with
+    this period (no `days`: no period of its own)."""
+    access.require_permission(user, organisation_id, access.MANAGE_SETTINGS, "Only organisation admins can change retention")
+    _team_of(organisation_id, team_id)
+    if days is not None:
+        _check_retention_days(days)
+    return {"days": days, "conversations_to_delete": db.count_team_content_purged_with(team_id, days, _counted_at())}
+
+
+@app.put("/api/organisations/{organisation_id}/teams/{team_id}/retention")
+def set_team_retention(
+    organisation_id: int, team_id: int, body: OrganisationRetentionUpdate, user: dict = Depends(access.current_user),
+):
+    """Set the team's period in days, or null for none of its own. It can only
+    shorten what applies otherwise. Each change is recorded."""
+    access.require_permission(user, organisation_id, access.MANAGE_SETTINGS, "Only organisation admins can change retention")
+    _team_of(organisation_id, team_id)
+    if body.retention_days is not None:
+        _check_retention_days(body.retention_days)
+    team = db.set_team_retention(team_id, body.retention_days, user["id"])
+    if team is None:
+        raise HTTPException(404, "Team not found")
+    return team
+
+
+@app.get("/api/organisations/{organisation_id}/members/{member_id}/team/preview")
+def preview_member_team(
+    organisation_id: int, member_id: int, team_id: int = Query(...), user: dict = Depends(access.current_user),
+):
+    """How many conversations joining this team would delete at the next purge:
+    a member's first team also takes their earlier transcripts (#56)."""
+    _require_organisation_admin(user, organisation_id, access.MANAGE_MEMBERS)
+    _team_of(organisation_id, team_id)
+    if not any(member["user_id"] == member_id for member in _members(organisation_id)):
+        raise HTTPException(404, "Member not found")
+    return {
+        "conversations_to_delete": db.count_first_team_content_purged(
+            organisation_id, member_id, team_id, _counted_at()),
+    }
 
 
 class RetentionUpdate(BaseModel):
