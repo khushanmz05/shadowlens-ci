@@ -168,6 +168,11 @@ def init_db():
                 ADD COLUMN password_hash TEXT
             """)
 
+        # Evaluators (issue #94) work on ShadowLens itself: not an
+        # organisation role, and only set from the command line.
+        if "is_evaluator" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN is_evaluator INTEGER NOT NULL DEFAULT 0")
+
         # Sessions store only a SHA-256 hash of the browser's token.
         conn.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
@@ -993,6 +998,35 @@ def purge_expired(now=None) -> dict:
 
 def _utc_now_iso() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def is_evaluator(user_id: int) -> bool:
+    conn = get_conn()
+    try:
+        return conn.execute("SELECT 1 FROM users WHERE id = ? AND is_evaluator = 1", (user_id,)).fetchone() is not None
+    finally:
+        conn.close()
+
+
+def set_evaluator(email: str, on: bool) -> bool:
+    """False when no account has this email."""
+    conn = get_conn()
+    try:
+        changed = conn.execute(
+            "UPDATE users SET is_evaluator = ? WHERE lower(email) = lower(?)", (int(on), email.strip())
+        ).rowcount
+        conn.commit()
+        return changed > 0
+    finally:
+        conn.close()
+
+
+def list_evaluators() -> list[str]:
+    conn = get_conn()
+    try:
+        return [row[0] for row in conn.execute("SELECT email FROM users WHERE is_evaluator = 1 ORDER BY email")]
+    finally:
+        conn.close()
 
 
 def get_user_credentials(email: str) -> dict | None:

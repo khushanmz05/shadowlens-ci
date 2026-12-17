@@ -102,7 +102,7 @@ def test_every_api_route_declares_a_permission():
         for method in route.methods - {"HEAD"}
     }
     assert routes == set(access.ROUTE_PERMISSIONS)
-    kinds = set(access.ALL_PERMISSIONS) | {"public", "signed_in", "member"}
+    kinds = set(access.ALL_PERMISSIONS) | {"public", "signed_in", "member", "evaluator"}
     assert set(access.ROUTE_PERMISSIONS.values()) <= kinds
 
 
