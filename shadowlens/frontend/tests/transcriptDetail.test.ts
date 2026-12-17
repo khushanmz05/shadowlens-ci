@@ -1,7 +1,7 @@
 // Unit tests for the Transcript detail helpers (issue #67, PR 3).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { analysedText, classifierLabel, contentState, isPartial, partialNotice, retentionLine, roleLabel } from '../src/lib/transcriptDetail.ts'
+import { analysedText, classifierLabel, contentState, isPartial, missingConfidenceText, partialNotice, retentionLine, roleLabel } from '../src/lib/transcriptDetail.ts'
 import type { TranscriptDetail } from '../src/lib/types.ts'
 
 const d = (partial: Partial<TranscriptDetail>): TranscriptDetail => ({ id: 1, filename: 'a.txt', ...partial })
@@ -63,4 +63,12 @@ test('the classifier version behind the findings (#92)', () => {
   assert.equal(classifierLabel({ classifier_version_name: '2026-12-v1' }), 'version 2026-12-v1')
   assert.equal(classifierLabel({ classifier_version_name: 'legacy (before versioning)' }), 'version legacy (before versioning)')
   assert.equal(classifierLabel({}), '')
+})
+
+test('no confidence: a cleared transcript has no problems, any other level is missing it (#97)', () => {
+  assert.equal(missingConfidenceText('cleared'), 'No problems found')
+  assert.equal(missingConfidenceText('flagged'), 'Confidence unavailable')
+  assert.equal(missingConfidenceText('needs_review'), 'Confidence unavailable')
+  assert.equal(missingConfidenceText(null), 'Confidence unavailable')
+  assert.equal(missingConfidenceText(undefined), 'Confidence unavailable')
 })
