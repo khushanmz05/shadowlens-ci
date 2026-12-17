@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   askAdmins, cleanName, deleteSummary, deletedMessage, headerLine, invitationLine, inviteLink, memberFacts, memberName,
+  openOrganisationPage, organisationPages,
   type Invitation, type Member, type OrganisationDetails,
 } from '../src/lib/organisation.ts'
 
@@ -59,6 +60,24 @@ test('askAdmins names who a manager can ask', () => {
   assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(2, 'manager')]), 'Only admins can change members or remove you. Ask Ana.')
   assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(3, 'admin', 'Ben')]), 'Only admins can change members or remove you. Ask Ana or Ben.')
   assert.equal(askAdmins([member(1, 'admin', 'Ana'), member(3, 'admin', 'Ben'), member(4, 'admin', 'Cy')]), 'Only admins can change members or remove you. Ask Ana, Ben or Cy.')
+})
+
+const slugs = (permissions: Record<string, boolean>) => organisationPages(permissions).map(page => page.slug)
+
+test('organisationPages: only the pages the permissions allow', () => {
+  assert.deepEqual(slugs({}), ['', 'members', 'teams', 'retention'], 'every member')
+  assert.deepEqual(slugs({ manage_members: true }), ['', 'members', 'teams', 'retention', 'access-log', 'invitations'])
+  assert.deepEqual(slugs({ manage_settings: true }), ['', 'members', 'teams', 'retention', 'api-keys', 'settings'])
+  assert.deepEqual(slugs({ manage_organisation: true }), ['', 'members', 'teams', 'retention', 'settings'], 'deleting is under settings')
+  assert.equal(slugs({ manage_members: true, manage_settings: true, manage_organisation: true }).length, 8)
+})
+
+test('openOrganisationPage: open, refused or unknown', () => {
+  assert.equal(openOrganisationPage('', {})?.allowed, true, '/organisation still opens')
+  assert.equal(openOrganisationPage('teams/', {})?.page.slug, 'teams', 'a slash at the end is fine')
+  assert.deepEqual([openOrganisationPage('api-keys', {})?.page.label, openOrganisationPage('api-keys', {})?.allowed], ['API keys', false])
+  assert.equal(openOrganisationPage('api-keys', { manage_settings: true })?.allowed, true)
+  for (const wrong of ['nothing', 'members/4', 'Members']) assert.equal(openOrganisationPage(wrong, { manage_members: true }), null)
 })
 
 test('cleanName collapses spaces like the server does', () => {

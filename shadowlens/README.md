@@ -217,6 +217,10 @@ were assigned to the `ShadowLens` organisation once, on upgrade.
   demoted or removed.
 - Deleting an organisation permanently deletes all of its transcripts and
   findings and removes its members (their accounts are kept).
+- **Organisation pages** (#90): each part has its own address under
+  `/organisation` (`members`, `teams`, `retention`, `access-log`, `invitations`,
+  `api-keys`, `settings`). `/organisation` is the overview, and the menu lists
+  only the pages a member's permissions allow.
 - **Teams** (Organisation page → *Teams*): groups of members inside the
   organisation, such as Sales. Each member is in at most one. A transcript
   keeps its uploader's team at upload; the Transcripts page filters by team

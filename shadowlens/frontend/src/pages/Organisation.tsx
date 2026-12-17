@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/auth'
 import PageHeader from '@/components/layout/PageHeader'
@@ -9,6 +9,8 @@ import ContentViewsSection from '@/components/organisation/ContentViewsSection'
 import DeleteSection from '@/components/organisation/DeleteSection'
 import InvitationsSection from '@/components/organisation/InvitationsSection'
 import MembersSection from '@/components/organisation/MembersSection'
+import OrganisationNav from '@/components/organisation/OrganisationNav'
+import OrganisationOverview from '@/components/organisation/OrganisationOverview'
 import RenameSection from '@/components/organisation/RenameSection'
 import RetentionSection from '@/components/organisation/RetentionSection'
 import TeamsSection from '@/components/organisation/TeamsSection'
@@ -18,15 +20,17 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sendJson } from '@/lib/api'
-import { headerLine, type Member, type OrganisationDetails, errorText } from '@/lib/organisation'
+import { errorText, headerLine, openOrganisationPage, organisationPages, type Member, type OrganisationDetails } from '@/lib/organisation'
 import type { Team } from '@/lib/teams'
 
-// Organisation management (issues #55, #56, #57, #58, #60, #67): members and
-// roles, teams, data retention, invitations, API keys, the name, and deleting it in a danger area. The backend
-// enforces every rule (admin only, the last admin); this page hides what
-// cannot be done and says why.
+// Organisation management (issues #55 to #60, #67, #90): one address per page
+// under /organisation, listed in lib/organisation.ts. The backend enforces
+// every rule (admin only, the last admin); the pages hide what cannot be done
+// and say why.
 
 const PAGE = 'mx-auto grid max-w-[1240px] grid-cols-[minmax(0,880px)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8'
+// With the menu beside the page.
+const WIDE_PAGE = 'mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8'
 
 function NoOrganisation({ title }: { title: string }) {
   return (
@@ -44,12 +48,12 @@ function NoOrganisation({ title }: { title: string }) {
 export function OrganisationPage() {
   const { user, activeOrganisation, refreshUser } = useAuth()
   const navigate = useNavigate()
+  const path = useParams()['*'] ?? ''
   const organisationId = activeOrganisation?.organisation_id
   const [details, setDetails] = useState<OrganisationDetails | null>(null)
   const [members, setMembers] = useState<Member[]>([])
   const [teams, setTeams] = useState<Team[]>([])
   const [loadError, setLoadError] = useState('')
-  const [teamsRevision, setTeamsRevision] = useState(0)
 
   const load = useCallback(() => {
     if (organisationId == null) return Promise.resolve()
@@ -63,10 +67,6 @@ export function OrganisationPage() {
     )
   }, [organisationId])
   useEffect(() => { void load() }, [load])
-  const teamsChanged = useCallback(async () => {
-    await load()
-    setTeamsRevision(revision => revision + 1)
-  }, [load])
 
   // Your own role or membership may have changed: re-read both. The action
   // itself already succeeded, so a failed refresh must not read as a failure
@@ -106,21 +106,39 @@ export function OrganisationPage() {
     )
   }
 
-  // Each section by the permission it needs (#59); admins have them all.
+  // Each page by the permission it needs (#59, #90); admins have them all.
   const can = (permission: string) => details.permissions[permission] === true
+  const open = openOrganisationPage(path, details.permissions)
+
+  function content(details: OrganisationDetails) {
+    if (!open) return <EmptyState title="This page doesn’t exist" description="Choose another page from the menu."/>
+    if (!open.allowed) return <EmptyState title={`You don’t have access to ${open.page.label}`} description={`An admin of ${details.name} can open this page.`}/>
+    switch (open.page.slug) {
+      case 'members': return <MembersSection details={details} members={members} teams={teams} myId={user.id} onChanged={changed} onLeft={gone}/>
+      case 'teams': return <TeamsSection organisationId={details.id} teams={teams} isAdmin={can('manage_settings')} onChanged={load}/>
+      case 'retention': return <RetentionSection organisationId={details.id} onChanged={load}/>
+      case 'access-log': return <ContentViewsSection organisationId={details.id}/>
+      case 'invitations': return <InvitationsSection organisationId={details.id} organisationName={details.name}/>
+      case 'api-keys': return <ApiKeysSection organisationId={details.id} organisationName={details.name}/>
+      case 'settings': return (
+        <>
+          {can('manage_settings') && <RenameSection key={details.name} organisationId={details.id} name={details.name} onChanged={changed}/>}
+          {can('manage_organisation') && <DeleteSection details={details} onDeleted={gone}/>}
+        </>
+      )
+      default: return <OrganisationOverview details={details} teamCount={teams.length}/>
+    }
+  }
+
   return (
-    <div className={PAGE}>
+    <div className={WIDE_PAGE}>
       <PageHeader title={details.name} description={headerLine(details)}/>
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
-      {/* Sections keyed by organisation remount when it changes; sibling keys must differ. */}
-      <MembersSection details={details} members={members} teams={teams} myId={user.id} onChanged={changed} onLeft={gone}/>
-      <TeamsSection key={`teams-${details.id}`} organisationId={details.id} teams={teams} isAdmin={can('manage_settings')} onChanged={teamsChanged}/>
-      <RetentionSection key={`retention-${details.id}`} organisationId={details.id} revision={teamsRevision} onChanged={load}/>
-      {can('manage_members') && <ContentViewsSection key={`views-${details.id}`} organisationId={details.id}/>}
-      {can('manage_members') && <InvitationsSection key={`invitations-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
-      {can('manage_settings') && <ApiKeysSection key={`api-keys-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
-      {can('manage_settings') && <RenameSection key={`name-${details.name}`} organisationId={details.id} name={details.name} onChanged={changed}/>}
-      {can('manage_organisation') && <DeleteSection details={details} onDeleted={gone}/>}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[200px_minmax(0,880px)] xl:gap-8">
+        <OrganisationNav pages={organisationPages(details.permissions)} current={open?.page}/>
+        {/* Keyed by organisation: switching it starts each page afresh. */}
+        <div key={details.id} className="grid grid-cols-[minmax(0,1fr)] gap-5">{content(details)}</div>
+      </div>
     </div>
   )
 }

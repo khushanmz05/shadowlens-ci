@@ -33,7 +33,7 @@ function Dashboard() {
     <Route path="/trends" element={<UsageTrends/>}/>
     <Route path="/reports/findings" element={<FindingsReport/>}/>
     <Route path="/upload" element={<UploadPage/>}/>
-    <Route path="/organisation" element={<OrganisationPage/>}/>
+    <Route path="/organisation/*" element={<OrganisationPage/>}/>
     <Route path="/organisations/new" element={<NewOrganisationPage/>}/>
   </Routes></AppShell>
 }

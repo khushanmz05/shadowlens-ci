@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -134,7 +135,7 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
                 {member.display_name && <p className="truncate text-sm text-muted-ink">{member.email}</p>}
                 {isAdmin && member.permissions && differenceLine(member.role, member.permissions) && <p className="text-sm text-pretty text-muted-ink">{differenceLine(member.role, member.permissions)}</p>}
                 {isAdmin && facts.onlyAdmin && (members.length === 1
-                  ? <p className="text-sm text-pretty text-muted-ink">You are the only member. <a href="#invitations-title" className="font-bold text-ink underline underline-offset-4">Invite an admin</a> to hand over, or <a href="#delete-title" className="font-bold text-ink underline underline-offset-4">delete the organisation</a>.</p>
+                  ? <p className="text-sm text-pretty text-muted-ink">You are the only member. <Link to="/organisation/invitations" className="font-bold text-ink underline underline-offset-4">Invite an admin</Link> to hand over, or <Link to="/organisation/settings" className="font-bold text-ink underline underline-offset-4">delete the organisation</Link>.</p>
                   : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or leaving.</p>)}
               </div>
               {showTeams && (isAdmin

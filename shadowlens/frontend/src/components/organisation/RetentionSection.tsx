@@ -20,13 +20,11 @@ const VALUE = 'text-[15px] text-ink'
 
 type Props = {
   organisationId: number
-  /** Changes when a team's period does: the history shown here includes it (#89). */
-  revision?: number
   /** After a change: the teams' periods depend on this one. */
   onChanged?: () => Promise<void>
 }
 
-export function RetentionSection({ organisationId, revision = 0, onChanged }: Props) {
+export function RetentionSection({ organisationId, onChanged }: Props) {
   const [policy, setPolicy] = useState<OrganisationRetention | null>(null)
   const [choice, setChoice] = useState('default')
   const [loadError, setLoadError] = useState('')
@@ -40,7 +38,7 @@ export function RetentionSection({ organisationId, revision = 0, onChanged }: Pr
       err => setLoadError(errorText(err, 'The retention policy could not be loaded')),
     )
   }, [organisationId])
-  useEffect(() => { load() }, [load, revision])
+  useEffect(() => { load() }, [load])
 
   const next = settingFromValue(choice)
 

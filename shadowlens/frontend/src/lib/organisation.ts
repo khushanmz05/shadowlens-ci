@@ -14,8 +14,34 @@ export type Invitation = {
   created_by_name: string | null; created_at: string; expires_at: string
 }
 
+/** One page under /organisation (#90). `needs`: any one of these opens it; none means every member. */
+export type OrganisationPageInfo = { slug: string; label: string; hint: string; needs: string[] }
+
+const PAGES: OrganisationPageInfo[] = [
+  { slug: '', label: 'Overview', hint: '', needs: [] },
+  { slug: 'members', label: 'Members', hint: 'Who is in the organisation, and their roles, teams and permissions', needs: [] },
+  { slug: 'teams', label: 'Teams', hint: 'Groups of members, and how long each keeps conversations', needs: [] },
+  { slug: 'retention', label: 'Data retention', hint: 'How long conversations are kept, and the next purge', needs: [] },
+  { slug: 'access-log', label: 'Conversation access', hint: 'Who read which conversation', needs: ['manage_members'] },
+  { slug: 'invitations', label: 'Invitations', hint: 'Links that let people join', needs: ['manage_members'] },
+  { slug: 'api-keys', label: 'API keys', hint: 'Let another system send transcripts', needs: ['manage_settings'] },
+  { slug: 'settings', label: 'Settings', hint: 'Rename or delete the organisation', needs: ['manage_settings', 'manage_organisation'] },
+]
+const allows = (page: OrganisationPageInfo, permissions: Record<string, boolean>) => page.needs.length === 0 || page.needs.some(p => permissions[p] === true)
+
+export const organisationPath = (slug: string) => slug ? `/organisation/${slug}` : '/organisation'
+
+/** The pages this member may open, in menu order. The backend enforces the same permissions. */
+export const organisationPages = (permissions: Record<string, boolean>) => PAGES.filter(page => allows(page, permissions))
+
+/** The page at an address after /organisation, and whether this member may open it; null when there is none. */
+export function openOrganisationPage(path: string, permissions: Record<string, boolean>) {
+  const page = PAGES.find(p => p.slug === path.replace(/\/+$/, ''))
+  return page ? { page, allowed: allows(page, permissions) } : null
+}
+
 export const ROLE_LABELS: Record<Role, string> = { admin: 'Admin', manager: 'Manager' }
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /** "You are an admin · 4 members · 41 transcripts" */
 export function headerLine(details: OrganisationDetails): string {
