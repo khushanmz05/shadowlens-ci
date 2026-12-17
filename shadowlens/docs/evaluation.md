@@ -37,7 +37,12 @@ A first run on `gold-v1` makes 43 calls per classifier: 40 transcripts, three of
 - Two runs are compared only on the same dataset, and only on the samples both answered. They can be two versions or two classifiers.
 - The transcript is read from the dataset folder, and only if it is still the text the run measured. Without the folder, everything but the text is shown.
 
-The same is available to the evaluation interface (#95) under `GET /api/evaluation/…`, for evaluators only (`docs/permissions.md`).
+## In the browser (#95)
+Evaluators (`docs/permissions.md`) find all of this at `/evaluation`: the runs, a run's results, confusion matrices and disagreements, one transcript, and two runs compared. Nothing in the customers' dashboard links to it, and the backend refuses everyone else. It uses `GET /api/evaluation/…` and shows only evaluation datasets.
+
+**Starting a run** shows the calls and the expected cost first, and asks before any paid call. The backend works both out again and refuses if either changed since. One run at a time can be started this way. It goes on when the page is closed, and stops if the backend stops; the answers already received are kept.
+
+The server needs the datasets (`data/`) and the OpenRouter key to start a paid run. The Docker image does not contain the transcripts, so there the interface only reads runs.
 
 ## What is reused
 An answer is reused when the **text**, the **classifier** and the **classifier version** (`docs/classifier_versions.md`) are all the same. A new prompt, model, threshold or chunk setting is a new version, so everything is classified again, including by the classifier that did not change.
@@ -71,6 +76,8 @@ To add or change a dataset:
 - `runs`: the dataset and its hash, the classifier version and its configuration, when, the status, the calls made and their cost.
 - `run_samples`: each sample of a run, with its gold label, its answer or its error, and whether it was reused.
 
+A run whose process was stopped by force stays `running` in the database; the interface shows it as "Not finished".
+
 The database stays on one computer. To keep or share a run, export it to `data/evaluation_runs/` and commit the file.
 
-The code is in `backend/app/evaluation/`: `datasets.py`, `metrics.py`, `store.py`, `runner.py`, `report.py`, `investigate.py` and `api.py`.
+The code is in `backend/app/evaluation/`: `datasets.py`, `metrics.py`, `store.py`, `runner.py`, `report.py`, `investigate.py`, `launcher.py` (starting a run from the browser) and `api.py`. The pages are in `frontend/src/pages/evaluation/`.

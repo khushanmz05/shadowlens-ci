@@ -102,7 +102,10 @@ Each route declares what it needs. `member` means any member of the organisation
 | `GET /api/retention` | `signed_in` |
 | `POST /api/retention/purge` | `manage_settings` |
 | `PUT /api/users/{user_id}/retention` | `manage_members` |
+| `GET /api/evaluation/options` | `evaluator` |
+| `GET /api/evaluation/plan` | `evaluator` |
 | `GET /api/evaluation/runs` | `evaluator` |
+| `POST /api/evaluation/runs` | `evaluator` |
 | `GET /api/evaluation/runs/{run_id}` | `evaluator` |
 | `GET /api/evaluation/runs/{run_id}/disagreements` | `evaluator` |
 | `GET /api/evaluation/runs/{run_id}/confusion/{field}` | `evaluator` |

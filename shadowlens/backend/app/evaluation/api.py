@@ -1,19 +1,23 @@
 """The investigation API (issue #94), for the evaluation interface (#95).
 
-Read-only, and only for evaluators (app/evaluators.py). It reads the
-evaluation database and datasets, never an organisation's transcripts, and
-never calls a classifier.
+Only for evaluators (app/evaluators.py). It reads the evaluation database and
+datasets, never an organisation's transcripts. Only POST /runs (#95) calls a
+classifier, with the calls and cost the person confirmed.
 """
+import json
 import pathlib
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from .. import db
-from . import investigate, report, store
+from pydantic import BaseModel, StrictInt
+
+from .. import classifier_version, db
+from . import investigate, launcher, report, runner, store
 
 MANIFEST = pathlib.Path(__file__).resolve().parents[3] / "data" / "datasets.json"
 
+Classifier = Literal["jev", "llm_judge"]
 Field = Literal["privacy_leak", "illegal_request", "usage_quality"]
 Category = Literal["none", "fraud", "illegal_content", "policy_violation", "other"]
 Quality = Literal["poor", "weak", "adequate", "good", "excellent"]
@@ -27,6 +31,19 @@ def require_evaluator(request: Request) -> None:
 
 
 router = APIRouter(prefix="/api/evaluation", dependencies=[Depends(require_evaluator)])
+
+
+class StartRun(BaseModel):
+    """What to run, and what GET /plan said it takes. Neither may be left out:
+    an unknown cost is confirmed as null."""
+    dataset: str
+    classifier: Classifier
+    calls: StrictInt
+    estimated_cost_usd: float | None
+
+
+def _active(run: dict) -> dict:
+    return {**run, "active": run["id"] == launcher.active_run()}
 
 
 def _run(run_id: int) -> dict:
@@ -45,15 +62,52 @@ def runs():
     """Newest first, without their samples."""
     conn = store.connect()
     try:
-        return store.list_runs(conn)
+        return [_active(found) for found in store.list_runs(conn)]
     finally:
         conn.close()
+
+
+@router.get("/options")
+def options():
+    """What can be run, and the run in progress."""
+    try:
+        known = list(json.loads(MANIFEST.read_text(encoding="utf-8")))
+    except OSError:
+        known = []
+    return {"datasets": known, "classifiers": list(runner.CLASSIFIERS),
+            "version_name": classifier_version.active().name, "active_run": launcher.active_run()}
+
+
+@router.get("/plan")
+def plan(dataset: str, classifier: Classifier):
+    """What a run would take now. Calls nothing."""
+    try:
+        loaded = launcher.load(dataset, MANIFEST)
+    except launcher.Refused as e:
+        raise HTTPException(409, str(e))
+    conn = store.connect()
+    try:
+        return runner.plan(conn, loaded, classifier)
+    finally:
+        conn.close()
+
+
+@router.post("/runs", status_code=202)
+def start(body: StartRun):
+    """Start a run in the background. 409 when the confirmed calls or cost are
+    not what it would take now, or when it cannot start."""
+    try:
+        return {"id": launcher.start(body.dataset, body.classifier, body.calls, body.estimated_cost_usd, MANIFEST)}
+    except launcher.Refused as e:
+        raise HTTPException(409, str(e))
+    except Exception:
+        raise HTTPException(500, "The run could not start. The server's log says why.")
 
 
 @router.get("/runs/{run_id}")
 def run(run_id: int):
     found = _run(run_id)
-    return {**found, "metrics": report.summary(found)}
+    return {**_active(found), "metrics": report.summary(found)}
 
 
 @router.get("/runs/{run_id}/disagreements")

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AuthGate } from './auth'
 import AppShell from './components/layout/AppShell'
@@ -11,10 +12,20 @@ import Transcripts from './pages/Transcripts'
 import UploadPage from './pages/Upload'
 import UsageTrends from './pages/UsageTrends'
 
+// The evaluation area (#95) has its own frame, and is only downloaded when opened.
+const EvaluationApp = lazy(() => import('./pages/evaluation/EvaluationApp'))
+
 // Routes only. The invitation page works signed out, so it stays outside AuthGate.
 function App() {
   if (window.location.pathname === '/invite') return <InvitePage/>
-  return <AuthGate><BrowserRouter><AppShell><Routes>
+  return <AuthGate><BrowserRouter><Routes>
+    <Route path="/evaluation/*" element={<Suspense fallback={null}><EvaluationApp/></Suspense>}/>
+    <Route path="*" element={<Dashboard/>}/>
+  </Routes></BrowserRouter></AuthGate>
+}
+
+function Dashboard() {
+  return <AppShell><Routes>
     <Route path="/" element={<NeedsAttention/>}/>
     <Route path="/transcripts" element={<Transcripts/>}/>
     <Route path="/transcripts/:id" element={<TranscriptDetailPage/>}/>
@@ -24,7 +35,7 @@ function App() {
     <Route path="/upload" element={<UploadPage/>}/>
     <Route path="/organisation" element={<OrganisationPage/>}/>
     <Route path="/organisations/new" element={<NewOrganisationPage/>}/>
-  </Routes></AppShell></BrowserRouter></AuthGate>
+  </Routes></AppShell>
 }
 
 export default App

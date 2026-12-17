@@ -299,7 +299,10 @@ ROUTE_PERMISSIONS = {
     ("POST", "/api/retention/purge"): MANAGE_SETTINGS,
     ("PUT", "/api/users/{user_id}/retention"): MANAGE_MEMBERS,
     # evaluation (#94)
+    ("GET", "/api/evaluation/options"): EVALUATOR,
+    ("GET", "/api/evaluation/plan"): EVALUATOR,
     ("GET", "/api/evaluation/runs"): EVALUATOR,
+    ("POST", "/api/evaluation/runs"): EVALUATOR,
     ("GET", "/api/evaluation/runs/{run_id}"): EVALUATOR,
     ("GET", "/api/evaluation/runs/{run_id}/disagreements"): EVALUATOR,
     ("GET", "/api/evaluation/runs/{run_id}/confusion/{field}"): EVALUATOR,

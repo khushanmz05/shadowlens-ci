@@ -275,6 +275,7 @@ An ordered single-hue slate ramp, light (poor) to dark (excellent), never a seve
 Desktop first (designed 1280 to 1920, usable at 1024 and 390).
 
 - **Frame:** from 1024px a 232px slate sidebar sits beside the page in a two-column grid, sticky and full height. Below 1024px a sticky 56px slate top bar holds a 40px menu button, the logo and the organisation name; the menu opens the same sidebar in a 264px left sheet (max 85vw).
+- **Evaluation area** (`/evaluation`, internal evaluators only): a full-width slate top bar with the logo, "Evaluation" and its own two links instead of the sidebar, so it is never mistaken for an organisation's dashboard. Same container, sections and tables. Right, wrong, better and worse are said in words, never in severity colours.
 - **Page container:** every page uses the same container: centred, max 1240px, padding 16px (phone), 32px (from 640px), 40px (from 1024px) horizontally, 24px vertically (32px from 1024px), a single-column grid with a 20px gap. The left edge of every page is the same.
 - **Narrower columns stay left-aligned inside the 1240px container:** Upload's column is max 1040px, Organisation's is max 880px. They do not re-centre, so titles line up from page to page.
 - **Signed-out pages:** ground background, a 400px centred column, logo above one white card (20px padding, 28px from 640px), 40px top padding (64px from 640px).

@@ -9,7 +9,8 @@ from test_org_retention import world  # noqa: F401
 
 pytestmark = pytest.mark.real_auth
 
-ROUTES = [path for (_, path), needs in access.ROUTE_PERMISSIONS.items() if needs == access.EVALUATOR]
+ROUTES = [path for (method, path), needs in access.ROUTE_PERMISSIONS.items()
+          if needs == access.EVALUATOR and method == "GET"]   # POST: test_evaluation_start.py
 
 
 @pytest.fixture
@@ -22,12 +23,12 @@ def api(world, stored, tmp_path, monkeypatch):  # noqa: F811
 
 
 def test_only_evaluators_get_in(api):
-    assert len(ROUTES) == 7
+    assert len(ROUTES) == 9
     created = api["admin"].post(f"/api/organisations/{api['acme']}/api-keys",
                                 json={"name": "k", "scopes": ["transcripts:read", "transcripts:write"]}).json()
     keyed = TestClient(app, headers={"Authorization": f"Bearer {created['key']}"})   # an evaluator's own key
     for route in ROUTES:
-        url = route.format(run_id=api["ids"][0], name="long.txt", field="privacy_leak") + "?before=1&after=2"
+        url = route.format(run_id=api["ids"][0], name="long.txt", field="privacy_leak") + "?before=1&after=2&dataset=tiny-v1&classifier=jev"
         assert api["admin"].get(url).status_code == 200, url
         for client, status in ((api["manager"], 403), (api["globex_admin"], 403), (keyed, 403), (TestClient(app), 401)):
             assert client.get(url).status_code == status, url
