@@ -7,3 +7,9 @@ venv/
 node_modules/
 
 data/raw_samples/
+
+# Your own files to try uploads with
+data/sample_uploads/
+
+# Working files of the superpowers plugin
+.superpowers/
