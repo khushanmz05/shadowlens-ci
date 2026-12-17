@@ -131,6 +131,7 @@ A group of members inside an organisation, such as Sales (#56). Deleted with its
 | `organisation_id` | Foreign key to `organisations.id` |
 | `name` | 1 to 60 characters, unique per organisation ignoring case |
 | `created_at` | Creation timestamp |
+| `retention_days` | The team's own retention period in days; `NULL` means none. It only applies when shorter than the period its transcripts get otherwise (#89) |
 
 ### Team membership
 
@@ -140,7 +141,7 @@ A member's team in one organisation; at most one per member (`team_memberships`,
 
 ### Retention change
 
-Records each change to an organisation's retention period (#58). Rows are deleted with the organisation; the author becomes `NULL` if their account is deleted.
+Records each change to an organisation's retention period (#58) or one of its teams' (#89: `team_name` is the team's name at the time, `NULL` for the organisation's own). Rows are deleted with the organisation; the author becomes `NULL` if their account is deleted.
 
 | Attribute | Purpose |
 |---|---|

@@ -6,11 +6,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { sendJson } from '@/lib/api'
 import { cleanName, errorText } from '@/lib/organisation'
-import { deleteTeamText, teamLine, type Team } from '@/lib/teams'
+import { deleteTeamText, teamLine, teamPeriodLine, type Team } from '@/lib/teams'
 import { Section, SectionError } from './Section'
+import TeamRetention from './TeamRetention'
 
 // Teams inside the organisation (issue #56). Every member sees them; admins
-// add, rename and delete them. Members are put in a team under Members.
+// add, rename and delete them, and can give one a shorter retention period
+// (#89). Members are put in a team under Members.
 
 const focusLater = (id: string) => setTimeout(() => (document.getElementById(id) ?? document.getElementById('teams-title'))?.focus(), 0)
 
@@ -23,6 +25,8 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
   const [renaming, setRenaming] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
   const [draft, setDraft] = useState('')
+  // The team whose retention period is open under its row, one at a time.
+  const [openRetention, setOpenRetention] = useState<number | null>(null)
   const newInput = useRef<HTMLInputElement>(null)
 
   async function add(event: React.FormEvent) {
@@ -108,12 +112,24 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
                   )
                   : (
                     <>
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-full sm:basis-0">
                         <p className="truncate font-bold text-ink">{team.name}</p>
                         <p className="text-sm text-muted-ink tabular-nums">{teamLine(team)}</p>
+                        <p className="text-sm text-pretty text-muted-ink">{teamPeriodLine(team)}</p>
                       </div>
                       {isAdmin && (
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            id={`retention-team-${team.id}`}
+                            type="button"
+                            variant="secondary"
+                            aria-expanded={openRetention === team.id}
+                            aria-controls={openRetention === team.id ? `team-retention-panel-${team.id}` : undefined}
+                            aria-label={`Retention of ${team.name}`}
+                            onClick={() => setOpenRetention(open => open === team.id ? null : team.id)}
+                          >
+                            Retention
+                          </Button>
                           <Button id={`rename-team-${team.id}`} type="button" variant="secondary" aria-label={`Rename ${team.name}`} onClick={() => startRename(team)}>Rename</Button>
                           <ConfirmDialog
                             title={`Delete ${team.name}?`}
@@ -122,6 +138,16 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
                             destructive
                             onConfirm={() => remove(team)}
                             trigger={<Button variant="secondary" aria-label={`Delete ${team.name}`}>Delete</Button>}
+                          />
+                        </div>
+                      )}
+                      {isAdmin && openRetention === team.id && (
+                        <div id={`team-retention-panel-${team.id}`} className="basis-full rounded-md bg-ground p-3">
+                          <TeamRetention
+                            organisationId={organisationId}
+                            team={team}
+                            onSaved={onChanged}
+                            onClose={() => { setOpenRetention(null); focusLater(`retention-team-${team.id}`) }}
                           />
                         </div>
                       )}
