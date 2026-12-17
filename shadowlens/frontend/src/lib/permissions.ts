@@ -31,6 +31,10 @@ export function hasPermission(membership: MembershipLike, permission: Permission
   return membership.role === 'admin' || MANAGER_DEFAULTS.includes(permission)
 }
 
+/** The permissions behind the Organisation pages, in the shape the organisation API uses (#90). */
+export const managePermissions = (membership: MembershipLike): Record<string, boolean> => Object.fromEntries(
+  (['manage_members', 'manage_settings', 'manage_organisation'] as const).map(p => [p, hasPermission(membership, p)]))
+
 /** A manager's differences from the defaults: "Also reads conversations · No report exports". */
 export function differenceLine(role: string, permissions: string[]): string {
   if (role !== 'manager') return ''

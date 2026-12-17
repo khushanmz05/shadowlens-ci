@@ -81,6 +81,7 @@ export function TeamsSection({ organisationId, teams, isAdmin, onChanged }: Prop
 
   return (
     <Section
+      page
       id="teams-title"
       title="Teams"
       description="Groups of members, such as Sales or Engineering. A transcript keeps the team its uploader was in when it was uploaded; the Transcripts filter and Usage trends use it."

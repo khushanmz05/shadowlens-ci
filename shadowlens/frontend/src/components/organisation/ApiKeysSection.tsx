@@ -90,7 +90,7 @@ export function ApiKeysSection({ organisationId, organisationName }: { organisat
   }
 
   return (
-    <Section id="api-keys-title" title="API keys" description={`Let another system send transcripts to ${organisationName} without signing in. A key works only for this organisation, and can never manage members or settings.`}>
+    <Section page id="api-keys-title" title="API keys" description={`Let another system send transcripts to ${organisationName} without signing in. A key works only for this organisation, and can never manage members or settings.`}>
       <form onSubmit={create} className="grid gap-4 px-4 pt-4 sm:grid-cols-[minmax(0,1fr)_9rem] sm:items-end">
         <label className="grid gap-1.5">
           <span className={FIELD_LABEL}>Name</span>
@@ -128,7 +128,7 @@ export function ApiKeysSection({ organisationId, organisationName }: { organisat
         </div>
       )}
       <div className="mt-5 border-t border-hairline px-4 pt-3">
-        <h3 className="text-[15px] font-bold text-ink">Active keys</h3>
+        <h2 className="text-[15px] font-bold text-ink">Active keys</h2>
         <p className="text-sm text-pretty text-muted-ink">A key cannot be shown again. If one was lost or leaked, revoke it and create a new one.</p>
       </div>
       {loadError && (

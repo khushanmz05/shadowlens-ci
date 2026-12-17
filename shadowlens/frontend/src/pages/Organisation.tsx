@@ -9,7 +9,6 @@ import ContentViewsSection from '@/components/organisation/ContentViewsSection'
 import DeleteSection from '@/components/organisation/DeleteSection'
 import InvitationsSection from '@/components/organisation/InvitationsSection'
 import MembersSection from '@/components/organisation/MembersSection'
-import OrganisationNav from '@/components/organisation/OrganisationNav'
 import OrganisationOverview from '@/components/organisation/OrganisationOverview'
 import RenameSection from '@/components/organisation/RenameSection'
 import RetentionSection from '@/components/organisation/RetentionSection'
@@ -20,16 +19,16 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sendJson } from '@/lib/api'
-import { errorText, headerLine, openOrganisationPage, organisationPages, type Member, type OrganisationDetails } from '@/lib/organisation'
+import { errorText, headerLine, openOrganisationPage, type Member, type OrganisationDetails } from '@/lib/organisation'
 import type { Team } from '@/lib/teams'
 
 // Organisation management (issues #55 to #60, #67, #90): one address per page
-// under /organisation, listed in lib/organisation.ts. The backend enforces
+// under /organisation, listed in lib/organisation.ts and opened from the
+// sidebar. The backend enforces
 // every rule (admin only, the last admin); the pages hide what cannot be done
 // and say why.
 
 const PAGE = 'mx-auto grid max-w-[1240px] grid-cols-[minmax(0,880px)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8'
-// With the menu beside the page.
 const WIDE_PAGE = 'mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)] gap-5 px-4 py-6 sm:px-8 lg:px-10 lg:py-8'
 
 function NoOrganisation({ title }: { title: string }) {
@@ -87,9 +86,10 @@ export function OrganisationPage() {
 
   if (!activeOrganisation) return <NoOrganisation title="Organisation"/>
   if (!details) {
+    const page = openOrganisationPage(path, {})?.page
     return (
-      <div className={PAGE}>
-        <PageHeader title={activeOrganisation.organisation_name}/>
+      <div className={WIDE_PAGE}>
+        <PageHeader title={page?.slug ? page.label : activeOrganisation.organisation_name}/>
         {loadError
           ? <ErrorState message={loadError} onRetry={() => { setLoadError(''); void load() }}/>
           : (
@@ -111,8 +111,8 @@ export function OrganisationPage() {
   const open = openOrganisationPage(path, details.permissions)
 
   function content(details: OrganisationDetails) {
-    if (!open) return <EmptyState title="This page doesn’t exist" description="Choose another page from the menu."/>
-    if (!open.allowed) return <EmptyState title={`You don’t have access to ${open.page.label}`} description={`An admin of ${details.name} can open this page.`}/>
+    if (!open) return <><PageHeader title="Organisation"/><EmptyState title="This page doesn’t exist" description="Choose another page under Organisation in the menu."/></>
+    if (!open.allowed) return <><PageHeader title={open.page.label}/><EmptyState title={`You don’t have access to ${open.page.label}`} description={`An admin of ${details.name} can open this page.`}/></>
     switch (open.page.slug) {
       case 'members': return <MembersSection details={details} members={members} teams={teams} myId={user.id} onChanged={changed} onLeft={gone}/>
       case 'teams': return <TeamsSection organisationId={details.id} teams={teams} isAdmin={can('manage_settings')} onChanged={load}/>
@@ -122,23 +122,20 @@ export function OrganisationPage() {
       case 'api-keys': return <ApiKeysSection organisationId={details.id} organisationName={details.name}/>
       case 'settings': return (
         <>
+          <PageHeader title="Settings" description={`The name of ${details.name}, and deleting it.`}/>
           {can('manage_settings') && <RenameSection key={details.name} organisationId={details.id} name={details.name} onChanged={changed}/>}
           {can('manage_organisation') && <DeleteSection details={details} onDeleted={gone}/>}
         </>
       )
-      default: return <OrganisationOverview details={details} members={members} teams={teams}/>
+      default: return <><PageHeader title={details.name} description={headerLine(details)}/><OrganisationOverview details={details} members={members} teams={teams}/></>
     }
   }
 
   return (
     <div className={WIDE_PAGE}>
-      <PageHeader title={details.name} description={headerLine(details)}/>
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[200px_minmax(0,1fr)] xl:gap-8">
-        <OrganisationNav pages={organisationPages(details.permissions)} current={open?.page}/>
-        {/* Keyed by organisation: switching it starts each page afresh. */}
-        <div key={details.id} className="grid grid-cols-[minmax(0,1fr)] gap-5">{content(details)}</div>
-      </div>
+      {/* Keyed by organisation: switching it starts each page afresh. */}
+      <div key={details.id} className="grid grid-cols-[minmax(0,1fr)] gap-5">{content(details)}</div>
     </div>
   )
 }

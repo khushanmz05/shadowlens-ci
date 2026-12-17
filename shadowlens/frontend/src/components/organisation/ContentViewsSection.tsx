@@ -22,7 +22,7 @@ export function ContentViewsSection({ organisationId }: { organisationId: number
   useEffect(() => { load() }, [load])
 
   return (
-    <Section id="content-views-title" title="Conversation access" description="Each time someone opens a conversation's text, it is recorded here. Reopening it within 10 minutes counts once.">
+    <Section page id="content-views-title" title="Conversation access" description="Each time someone opens a conversation's text, it is recorded here. Reopening it within 10 minutes counts once.">
       {error
         ? (
           <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">

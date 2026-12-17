@@ -75,7 +75,7 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
   }
 
   return (
-    <Section id="invitations-title" title="Invitations" description={`Create a link that lets someone join ${organisationName}. ShadowLens does not send emails: you copy the link and send it yourself.`}>
+    <Section page id="invitations-title" title="Invitations" description={`Create a link that lets someone join ${organisationName}. ShadowLens does not send emails: you copy the link and send it yourself.`}>
       <form onSubmit={create} className="grid gap-4 px-4 pt-4 sm:grid-cols-[9rem_minmax(0,1fr)_9rem] sm:items-end">
         <label className="grid gap-1.5" htmlFor="invite-role">
           <span className={FIELD_LABEL}>Role</span>
@@ -112,7 +112,7 @@ export function InvitationsSection({ organisationId, organisationName }: { organ
         </div>
       )}
       <div className="mt-5 border-t border-hairline px-4 pt-3">
-        <h3 className="text-[15px] font-bold text-ink">Pending invitations</h3>
+        <h2 className="text-[15px] font-bold text-ink">Pending invitations</h2>
         <p className="text-sm text-muted-ink">A link cannot be shown again. If one was lost, revoke it and create a new one.</p>
       </div>
       {loadError && (

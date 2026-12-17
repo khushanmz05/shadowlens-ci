@@ -81,7 +81,7 @@ export function RetentionSection({ organisationId, onChanged }: Props) {
 
   if (loadError) {
     return (
-      <Section id="retention-title" title="Data retention">
+      <Section page id="retention-title" title="Data retention">
         <div role="alert" className="m-4 flex flex-wrap items-center justify-between gap-2 rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">
           {loadError}
           <Button type="button" variant="secondary" size="sm" onClick={load}>Try again</Button>
@@ -90,13 +90,13 @@ export function RetentionSection({ organisationId, onChanged }: Props) {
     )
   }
   if (!policy) {
-    return <Section id="retention-title" title="Data retention"><p className="p-4 text-sm text-muted-ink">Loading…</p></Section>
+    return <Section page id="retention-title" title="Data retention"><p className="p-4 text-sm text-muted-ink">Loading…</p></Section>
   }
 
   const unchanged = next === policy.retention_days
   const options = settingOptions(policy)
   return (
-    <Section id="retention-title" title="Data retention" description="How long ShadowLens keeps this organisation's data. Conversations go first; the findings and metrics that trends and reports need stay longer.">
+    <Section page id="retention-title" title="Data retention" description="How long ShadowLens keeps this organisation's data. Conversations go first; the findings and metrics that trends and reports need stay longer.">
       <dl className="grid gap-x-6 gap-y-3 px-4 pt-4 sm:grid-cols-3">
         <div className="grid gap-0.5">
           <dt className={TERM}>Conversation text</dt>
@@ -131,7 +131,7 @@ export function RetentionSection({ organisationId, onChanged }: Props) {
       <SectionError message={error}/>
 
       <div className="mt-5 border-t border-hairline px-4 pt-3">
-        <h3 className="text-[15px] font-bold text-ink">Changes</h3>
+        <h2 className="text-[15px] font-bold text-ink">Changes</h2>
         <p className="text-sm text-muted-ink">Every change to the period, or to a team's, is recorded.</p>
       </div>
       {policy.history.length === 0

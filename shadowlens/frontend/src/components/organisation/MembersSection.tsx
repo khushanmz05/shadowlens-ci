@@ -119,6 +119,7 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
 
   return (
     <Section
+      page
       id="members-title"
       title="Members"
       description={isAdmin ? 'Admins can do everything. Managers see their team\u2019s findings; open Permissions to give one more or less.' : askAdmins(members)}
