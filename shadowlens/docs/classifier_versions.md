@@ -24,7 +24,7 @@ The id is the identity. The name is the label recorded the first time that id cl
 1. Never edit an existing prompt file (`.gitattributes` keeps their line endings as they are, since the hash covers every byte): `prompts/HASHES.json` records each file's SHA-256, and `tests/test_classifier_versions.py` and the start-up check fail on any change.
 2. Add a new file (for example `prompts/judge/v2.txt`) and its hash to `HASHES.json`.
 3. Add a new entry to `classifier_versions.json` (for example `2027-01-v2`) that uses it. The previous entries stay, so their findings remain explained.
-4. Run the evaluation (`scripts/evaluate_classifiers.py`, later the harness from #93) and compare with the previous version before making it the default.
+4. Run the evaluation (`scripts/evaluate_classifiers.py`, see [evaluation.md](evaluation.md)) and compare with the previous version before making it the default.
 
 ## Stored
 - `classifier_versions` (`id`, `name`, `config` JSON, `first_used_at`): a version is recorded the first time it classifies something.
