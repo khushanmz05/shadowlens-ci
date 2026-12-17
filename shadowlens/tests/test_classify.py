@@ -74,3 +74,18 @@ def test_the_response_usage_is_kept(monkeypatch, name, usage):
     result = getattr(classify, f"classify_with_{name}")("User: hi")
     assert result.get("_usage") == usage
     assert ("_usage" in result) == bool(usage)
+
+
+@pytest.mark.parametrize("text", ["User: hi", "User: a longer line\n" * 500], ids=["one part", "two parts"])
+def test_what_a_call_cost_is_not_stored_with_a_transcript(monkeypatch, text):
+    # The app returns raw_result to the organisation's users.
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"answers": JEV_ANSWERS, "usage": {"cost": 0.0002}}
+
+    monkeypatch.setattr(classify, "OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(classify.requests, "post", lambda url, **kwargs: Response())
+    assert "_usage" not in json.dumps(classify.classify_transcript(text))

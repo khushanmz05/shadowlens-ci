@@ -23,6 +23,15 @@ def summary(run: dict) -> dict:
     return metrics.summarise([(s["prediction"], s["gold"]) for s in run["samples"] if s["prediction"]])
 
 
+def _with_reused(run: dict) -> str:
+    """What all the run's answers took, when some were reused: a report made
+    from stored answers would otherwise only say 0."""
+    answers = {s["text_sha256"]: s for s in run["samples"] if s["prediction"]}.values()
+    costs = [s["cost_usd"] for s in answers]
+    cost = None if None in costs else sum(costs)
+    return f"- Including reused answers: {sum(s['calls'] for s in answers)} calls, {dollars(cost)}"
+
+
 def _binary(title: str, m: dict) -> list[str]:
     return [
         f"**{title}**",
@@ -63,6 +72,7 @@ def render_run(run: dict) -> str:
         f"- Scored {m['samples']} of {run['samples_total']} ({errors} errors"
         + (f", {not_tried} not tried" if not_tried else "") + f"); {cached} reused from earlier runs",
         f"- Calls: {run['calls']}. Cost: {dollars(run['cost_usd'])}",
+        *([_with_reused(run)] if cached else []),
         "",
         *_binary("Privacy leak", m["privacy_leak"]),
         *_binary("Illegal request (any category)", illegal["any"]),

@@ -255,7 +255,12 @@ def classify_transcript(transcript: str) -> dict:
     """Entry point used by the API. A transcript longer than one chunk is
     classified chunk by chunk (up to the cap) and the results combined;
     `_coverage` says how much was classified and how many calls it took."""
-    return classify_in_chunks(transcript, _classify_chunk)
+    result = classify_in_chunks(transcript, _classify_chunk)
+    # What the calls cost is for the evaluation harness (#93), not for the
+    # organisation's users, who can read the stored result.
+    for part in (result, *result.get("_chunks", [])):
+        part.pop("_usage", None)
+    return result
 
 
 def classify_in_chunks(transcript: str, classify_one) -> dict:
@@ -293,10 +298,11 @@ def _in_parallel(classify_one, chunks: list[str]) -> list[dict]:
             raise
 
     pool = ThreadPoolExecutor(max_workers=min(PARALLEL_CHUNKS, len(chunks)))
-    futures = [pool.submit(one, chunk) for chunk in chunks]
     try:
+        futures = [pool.submit(one, chunk) for chunk in chunks]
         return [future.result() for future in futures]
-    except Exception:
+    except BaseException:   # Ctrl+C too: send nothing more, and wait for what was sent
+        stop.set()
         pool.shutdown(wait=True, cancel_futures=True)
         raise
     finally:

@@ -1,5 +1,6 @@
 """Issue #93: evaluation runs, stored per sample and never paid for twice."""
 import hashlib
+import time
 
 import pytest
 import requests
@@ -187,6 +188,26 @@ def test_ctrl_c_keeps_what_was_paid_for(conn, stub):
     assert [s["name"] for s in stopped["samples"]] == ["s0.txt"]
     assert (stopped["calls"], stopped["cost_usd"]) == (2, None)   # the interrupted call may have been charged
     assert runner.plan(conn, dataset("one", "two", "three"), "jev")["cached"] == 1
+
+
+def test_ctrl_c_in_a_long_transcript_stops_its_other_parts(conn, monkeypatch):
+    seen = []
+
+    def slow(text):
+        seen.append(text)
+        if len(seen) == 1:
+            raise KeyboardInterrupt
+        time.sleep(0.05)
+        return Stub()(text)
+
+    monkeypatch.setitem(runner.CLASSIFIERS, "jev", slow)
+    with pytest.raises(KeyboardInterrupt):
+        runner.execute(conn, dataset("User: a longer line\n" * 2700), "jev")   # 10 parts
+    made = len(seen)
+    stopped = store.list_runs(conn)[0]
+    time.sleep(0.3)
+    assert len(seen) == made < 10   # nothing is sent, or paid for, after the stop
+    assert (stopped["calls"], stopped["cost_usd"]) == (made, None)
 
 
 def test_answers_are_saved_one_by_one(tmp_path, stub):

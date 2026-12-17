@@ -1,8 +1,9 @@
 """Evaluation runs (issue #93): one classifier on one dataset.
 
 An answer already stored for the same text, classifier and classifier version
-is reused. Each new answer is saved as soon as it arrives, so a run that
-stops half-way loses nothing paid for, and running again continues from there.
+is reused. Each transcript's answer is saved as soon as it is complete, so a
+run that stops half-way keeps them, and running again continues from there. A
+transcript read in parts is saved whole: if a part fails, all are sent again.
 """
 import json
 import sqlite3

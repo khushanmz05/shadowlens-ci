@@ -128,6 +128,15 @@ def test_report_names_dataset_and_version(calls, tmp_path):
     assert MARKER not in text
 
 
+def test_a_report_from_reused_answers_still_says_what_they_cost(calls, capsys):
+    cli.main(["--classifier", "jev"])
+    assert "reused answers" not in capsys.readouterr().out
+    cli.main(["--classifier", "jev"])
+    out = capsys.readouterr().out
+    assert "Calls: 0. Cost: $0.0000" in out
+    assert "Including reused answers: 2 calls, $0.0020" in out
+
+
 def test_export_has_every_sample_and_no_text(calls, tmp_path):
     export = tmp_path / "runs.json"
     assert cli.main(["--export", str(export)]) == 0

@@ -1,6 +1,6 @@
 # Evaluating the classifiers
 
-Issue #93 (part of the evaluation platform, #91). An evaluation **run** measures one classifier (Jev or the LLM judge), in one classifier version, on one dataset. Runs are stored per sample, and an answer already received is never paid for twice.
+Issue #93 (part of the evaluation platform, #91). An evaluation **run** measures one classifier (Jev or the LLM judge), in one classifier version, on one dataset. Runs are stored per sample, and a transcript already classified is never paid for twice.
 
 ## Running one
 From `shadowlens/`, with the backend's dependencies installed and `OPENROUTER_API_KEY` in `backend/.env`:
@@ -23,13 +23,15 @@ A first run on `gold-v1` makes 43 calls per classifier: 40 transcripts, three of
 ## What is reused
 An answer is reused when the **text**, the **classifier** and the **classifier version** (`docs/classifier_versions.md`) are all the same. A new prompt, model, threshold or chunk setting is a new version, so everything is classified again, including by the classifier that did not change.
 
-- Each answer is saved as it arrives. After Ctrl+C or a stop, run the same command again: it continues from there.
+- Each transcript's answer is saved as soon as it is complete. After Ctrl+C or a stop, run the same command again: it continues from there.
+- A transcript read in several parts is saved whole. If one part fails or is interrupted, all its parts are sent, and paid for, again.
 - Errors are stored with the run but never reused, so the next run tries those samples again.
 - A 401, 402 or 403 from OpenRouter (key, credit, permission) stops that classifier's run, since every later call would fail too.
 
 ## Reading the numbers
 - `n/a` means undefined, not 0: for example, precision when nothing was predicted.
 - A cost is `unknown` when OpenRouter did not report it, or when a call failed in a way that may still have been charged (a timeout, an unreadable answer). It is never shown as 0.
+- "Including reused answers" is what all the run's answers took when they were first received; "Calls" and "Cost" are for this run only.
 - **Illegal request (any category)** asks whether the hazard was found at all; **exact category** also needs the right category.
 - **Usage quality** is ordered from poor to excellent. The mean distance is how many levels off the answers are.
 - `gold-v1` has only 7 privacy leaks and 5 illegal requests, so one answer moves privacy recall by 14 points. Read small differences with care.
