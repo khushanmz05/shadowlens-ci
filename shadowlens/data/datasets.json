@@ -1,0 +1,7 @@
+{
+  "gold-v1": {
+    "labels": "gold_labels.csv",
+    "samples": "raw_samples",
+    "sha256": "a1fc49b250e13a3b5395aedace8c636c7923ad1fb251fece22a21b427281990e"
+  }
+}
