@@ -59,6 +59,14 @@ def _validate_result(result: dict, source: str) -> dict:
     return result
 
 
+def _with_usage(result: dict, body: dict) -> dict:
+    """Keep what OpenRouter says the call used (tokens, cost), for the
+    evaluation harness (#93). Absent when the response does not say."""
+    if body.get("usage"):
+        result["_usage"] = body["usage"]
+    return result
+
+
 def classify_with_llm_judge(transcript: str, model: str | None = None) -> dict:
     if not OPENROUTER_API_KEY:
         raise RuntimeError("OPENROUTER_API_KEY not set")
@@ -88,7 +96,8 @@ def classify_with_llm_judge(transcript: str, model: str | None = None) -> dict:
         timeout=30,
     )
     resp.raise_for_status()
-    choice = resp.json()["choices"][0]
+    body = resp.json()
+    choice = body["choices"][0]
     if choice.get("finish_reason") == "length":
         raise ClassificationError(f"llm_judge answer cut at {max_tokens} tokens (SHADOWLENS_JUDGE_MAX_TOKENS)")
     raw = choice["message"]["content"].strip()
@@ -100,7 +109,7 @@ def classify_with_llm_judge(transcript: str, model: str | None = None) -> dict:
 
     result = json.loads(raw)
     result["_classifier_used"] = f"llm_judge:{model}"
-    return _validate_result(result, "llm_judge")
+    return _validate_result(_with_usage(result, body), "llm_judge")
 
 
 def classify_with_jev(transcript: str) -> dict:
@@ -122,7 +131,8 @@ def classify_with_jev(transcript: str) -> dict:
         timeout=30,
     )
     resp.raise_for_status()
-    answers = resp.json()["answers"]
+    body = resp.json()
+    answers = body["answers"]
 
     illegal_choice = answers["illegal_request"]["choice"]
     quality = answers["usage_quality"]
@@ -154,7 +164,7 @@ def classify_with_jev(transcript: str) -> dict:
         },
         "_classifier_used": "jev",
     }
-    return _validate_result(result, "jev")
+    return _validate_result(_with_usage(result, body), "jev")
 
 
 # --- whole transcripts in chunks (issue #53) ------------------------------------------
@@ -245,7 +255,12 @@ def classify_transcript(transcript: str) -> dict:
     """Entry point used by the API. A transcript longer than one chunk is
     classified chunk by chunk (up to the cap) and the results combined;
     `_coverage` says how much was classified and how many calls it took."""
-    return classify_in_chunks(transcript, _classify_chunk)
+    result = classify_in_chunks(transcript, _classify_chunk)
+    # What the calls cost is for the evaluation harness (#93), not for the
+    # organisation's users, who can read the stored result.
+    for part in (result, *result.get("_chunks", [])):
+        part.pop("_usage", None)
+    return result
 
 
 def classify_in_chunks(transcript: str, classify_one) -> dict:
@@ -283,10 +298,11 @@ def _in_parallel(classify_one, chunks: list[str]) -> list[dict]:
             raise
 
     pool = ThreadPoolExecutor(max_workers=min(PARALLEL_CHUNKS, len(chunks)))
-    futures = [pool.submit(one, chunk) for chunk in chunks]
     try:
+        futures = [pool.submit(one, chunk) for chunk in chunks]
         return [future.result() for future in futures]
-    except Exception:
+    except BaseException:   # Ctrl+C too: send nothing more, and wait for what was sent
+        stop.set()
         pool.shutdown(wait=True, cancel_futures=True)
         raise
     finally:

@@ -448,6 +448,14 @@ Backend tests:
 pytest
 ```
 
+Evaluating the classifiers on the labelled gold set (answers are stored and
+reused, so nothing is paid for twice; see `docs/evaluation.md`):
+
+```powershell
+python scripts\evaluate_classifiers.py --dry-run   # calls and cost, runs nothing
+python scripts\evaluate_classifiers.py
+```
+
 `docs/glossary.md` defines the words the dashboard uses (prediction, finding,
 levels, verdict, incident, needs attention, admin, manager).
 
