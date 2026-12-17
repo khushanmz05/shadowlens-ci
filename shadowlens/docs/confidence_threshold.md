@@ -13,7 +13,8 @@ Jev's calibrated probability, rather than a single binary cutoff:
 ## Evidence
 
 Threshold sweep against the 40-transcript hand-labeled gold set
-(see `scripts/threshold_analysis.py`, run 2026-09-28):
+(run 2026-09-28; `python scripts/investigate_run.py thresholds RUN_ID` gives the
+same table from a stored run, without new calls):
 
 | Threshold | Precision | Recall | F1 | Flagged |
 |---|---|---|---|---|

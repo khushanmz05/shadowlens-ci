@@ -33,8 +33,8 @@ Team scope (#59)
 
 ROUTE_PERMISSIONS
     Every /api route declares what it needs: a permission, "member" (any
-    member of the organisation in the path), "signed_in" or "public". A test
-    fails when a route is missing.
+    member of the organisation in the path), "signed_in", "public" or
+    "evaluator" (#94). A test fails when a route is missing.
 
 API keys (#60)
     A request with an organisation API key runs as that organisation with a
@@ -60,6 +60,8 @@ ALL_TEAMS = "all_teams"
 MANAGE_MEMBERS = "manage_members"
 MANAGE_SETTINGS = "manage_settings"
 MANAGE_ORGANISATION = "manage_organisation"
+# Not an organisation permission: a ShadowLens role (#94, app/evaluators.py).
+EVALUATOR = "evaluator"
 
 ALL_PERMISSIONS = (
     READ_FINDINGS, EXPORT_REPORTS, UPLOAD, READ_CONTENT, REVIEW, DELETE, ALL_TEAMS,
@@ -296,6 +298,14 @@ ROUTE_PERMISSIONS = {
     ("GET", "/api/retention"): "signed_in",
     ("POST", "/api/retention/purge"): MANAGE_SETTINGS,
     ("PUT", "/api/users/{user_id}/retention"): MANAGE_MEMBERS,
+    # evaluation (#94)
+    ("GET", "/api/evaluation/runs"): EVALUATOR,
+    ("GET", "/api/evaluation/runs/{run_id}"): EVALUATOR,
+    ("GET", "/api/evaluation/runs/{run_id}/disagreements"): EVALUATOR,
+    ("GET", "/api/evaluation/runs/{run_id}/confusion/{field}"): EVALUATOR,
+    ("GET", "/api/evaluation/runs/{run_id}/thresholds"): EVALUATOR,
+    ("GET", "/api/evaluation/runs/{run_id}/samples/{name}"): EVALUATOR,
+    ("GET", "/api/evaluation/compare"): EVALUATOR,
     # invitations and sign-in
     ("POST", "/api/invitations/lookup"): "public",
     ("POST", "/api/invitations/accept"): "signed_in",

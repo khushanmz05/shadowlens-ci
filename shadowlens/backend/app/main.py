@@ -21,6 +21,7 @@ from . import (
     access, auth, db, classify, parsers, usage_metrics, trends, filters, validation,
     retention, report_pdf, invitations, api_keys, classifier_version,
 )
+from .evaluation import api as evaluation_api
 
 # uvicorn.error is the logger uvicorn prints, so purge results show in the logs.
 logger = logging.getLogger("uvicorn.error")
@@ -35,6 +36,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(evaluation_api.router)
 
 
 @app.on_event("startup")

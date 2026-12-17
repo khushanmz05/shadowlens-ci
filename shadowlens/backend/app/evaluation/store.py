@@ -77,6 +77,25 @@ def to_prediction(result: dict) -> dict:
     }
 
 
+def to_probabilities(result: dict) -> dict:
+    return {hazard: result[hazard]["probability"] for hazard in ("privacy_leak", "illegal_request")}
+
+
+def answers(conn: sqlite3.Connection, text_sha256: str) -> list[dict]:
+    """Every stored answer on one text, oldest first, with its version (#94)."""
+    return [
+        {**dict(row), "result": json.loads(row["result"]), "version_config": json.loads(row["version_config"])}
+        for row in conn.execute(
+            """SELECT p.classifier, p.version_id, r.version_name, r.version_config, p.result, p.created_at
+               FROM predictions p
+               JOIN (SELECT version_id, version_name, version_config FROM runs GROUP BY version_id) r
+                 ON r.version_id = p.version_id
+               WHERE p.text_sha256 = ? ORDER BY p.id""",
+            (text_sha256,),
+        )
+    ]
+
+
 def find_prediction(conn: sqlite3.Connection, text_sha256: str, classifier: str, version_id: str) -> int | None:
     row = conn.execute(
         "SELECT id FROM predictions WHERE text_sha256 = ? AND classifier = ? AND version_id = ?",
@@ -120,9 +139,8 @@ def get_run(conn: sqlite3.Connection, run_id: int) -> dict | None:
             "text_sha256": s["text_sha256"],
             "gold": json.loads(s["gold"]),
             "prediction": to_prediction(result) if result else None,
-            "probabilities": {
-                hazard: result[hazard]["probability"] for hazard in ("privacy_leak", "illegal_request")
-            } if result else None,
+            "probabilities": to_probabilities(result) if result else None,
+            "chars": result.get("_coverage", {}).get("total_chars") if result else None,
             "cached": bool(s["cached"]),
             "error": s["error"],
             # Of the stored answer: a cached sample cost this when first classified.

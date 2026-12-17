@@ -20,6 +20,25 @@ The exit code is 0 when every run finished, 1 when one stopped early, and 2 when
 
 A first run on `gold-v1` makes 43 calls per classifier: 40 transcripts, three of which are read in two parts (#53). The estimated cost is the average of earlier calls of that classifier, so it is `unknown` before the first one.
 
+## Finding out why (#94)
+`scripts/investigate_run.py` works on stored runs: it makes no API call and needs no key.
+
+| Command | Shows |
+|---|---|
+| `disagreements RUN_ID` | The samples the run got wrong, on what, and how sure it was. Filters: `--field`, `--category`, `--quality`, `--min-chars`, `--max-chars`, `--min-confidence`, `--max-confidence` |
+| `confusion RUN_ID FIELD` | The samples in each cell of the confusion matrix |
+| `compare BEFORE AFTER` | The change in each metric, and the answers that got better or worse |
+| `thresholds RUN_ID` | The privacy metrics at other flag thresholds ([why 0.6](confidence_threshold.md)) |
+| `sample RUN_ID NAME` | One transcript, its gold label and the answer of every classifier version, part by part when it was split |
+
+- **How sure** is the probability the classifier gave its own answer. Usage quality has none, so a confidence filter never matches it.
+- For "no illegal request", Jev's stored probability is how sure it is of "none", but the judge's is the chance of a violation: it gave 0.0 on all 35 in `gold-v1`, because its prompt does not say which. "How sure" allows for this; the raw `p=` in the sample view does not.
+- A category or quality filter matches the gold label or the answer.
+- Two runs are compared only on the same dataset, and only on the samples both answered. They can be two versions or two classifiers.
+- The transcript is read from the dataset folder, and only if it is still the text the run measured. Without the folder, everything but the text is shown.
+
+The same is available to the evaluation interface (#95) under `GET /api/evaluation/…`, for evaluators only (`docs/permissions.md`).
+
 ## What is reused
 An answer is reused when the **text**, the **classifier** and the **classifier version** (`docs/classifier_versions.md`) are all the same. A new prompt, model, threshold or chunk setting is a new version, so everything is classified again, including by the classifier that did not change.
 
@@ -54,4 +73,4 @@ To add or change a dataset:
 
 The database stays on one computer. To keep or share a run, export it to `data/evaluation_runs/` and commit the file.
 
-The code is in `backend/app/evaluation/`: `datasets.py`, `metrics.py`, `store.py`, `runner.py` and `report.py`.
+The code is in `backend/app/evaluation/`: `datasets.py`, `metrics.py`, `store.py`, `runner.py`, `report.py`, `investigate.py` and `api.py`.

@@ -25,6 +25,14 @@ Every switch is recorded: who changed which permission for whom, when, and wheth
 
 Following `docs/legal_consent.md` (R3), managers do not read conversations by default; turning `read_content` on for one is a deliberate, recorded decision, and every view is logged (below).
 
+## Evaluators
+
+The evaluation data (#94, `docs/evaluation.md`) is ShadowLens's own: test transcripts and how the classifiers did on them, never an organisation's data. It is open only to **evaluators**. That is not an organisation permission: an admin does not have it and cannot give it, and API keys are always refused. Someone with access to the server gives it to an existing account, from `backend/`:
+
+```
+python -m app.evaluators --add someone@example.com     # or --remove, --list
+```
+
 ## Team scope
 
 Without `all_teams`, a member sees:
@@ -47,7 +55,7 @@ Each time a person is shown a transcript's conversation text (the transcript pag
 
 ## Every endpoint
 
-Each route declares what it needs. `member` means any member of the organisation in the path, `signed_in` any signed-in user (the data is still limited to their organisations and teams), `public` no sign-in. A test fails if a new route is not listed here.
+Each route declares what it needs. `member` means any member of the organisation in the path, `signed_in` any signed-in user (the data is still limited to their organisations and teams), `public` no sign-in, `evaluator` someone who works on ShadowLens itself (below). A test fails if a new route is not listed here.
 
 | Endpoint | Needs |
 |---|---|
@@ -94,6 +102,13 @@ Each route declares what it needs. `member` means any member of the organisation
 | `GET /api/retention` | `signed_in` |
 | `POST /api/retention/purge` | `manage_settings` |
 | `PUT /api/users/{user_id}/retention` | `manage_members` |
+| `GET /api/evaluation/runs` | `evaluator` |
+| `GET /api/evaluation/runs/{run_id}` | `evaluator` |
+| `GET /api/evaluation/runs/{run_id}/disagreements` | `evaluator` |
+| `GET /api/evaluation/runs/{run_id}/confusion/{field}` | `evaluator` |
+| `GET /api/evaluation/runs/{run_id}/thresholds` | `evaluator` |
+| `GET /api/evaluation/runs/{run_id}/samples/{name}` | `evaluator` |
+| `GET /api/evaluation/compare` | `evaluator` |
 | `POST /api/invitations/lookup` | `public` |
 | `POST /api/invitations/accept` | `signed_in` |
 | `POST /api/invitations/register` | `public` |
