@@ -46,11 +46,9 @@ export const firstRows = <T>(rows: T[]) => rows.length <= 4 ? { shown: rows, mor
 export const ROLE_LABELS: Record<Role, string> = { admin: 'Admin', manager: 'Manager' }
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-/** "You are an admin · 4 members · 41 transcripts" */
-export function headerLine(details: OrganisationDetails): string {
-  const role = details.role === 'admin' ? 'an admin' : 'a manager'
-  return `You are ${role} · ${plural(details.member_count, 'member')} · ${plural(details.transcript_count, 'transcript')}`
-}
+/** The line under the organisation's name. */
+export const roleLine = (details: OrganisationDetails) =>
+  details.role === 'admin' ? 'You are an admin of this organisation.' : 'You are a manager in this organisation. Admins manage its settings.'
 
 export const memberName = (member: Member) => member.display_name || member.email
 

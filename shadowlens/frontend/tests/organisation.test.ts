@@ -2,8 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  askAdmins, cleanName, deleteSummary, deletedMessage, headerLine, invitationLine, inviteLink, memberFacts, memberName,
-  firstRows, openOrganisationPage, organisationPages,
+  askAdmins, cleanName, deleteSummary, deletedMessage, invitationLine, inviteLink, memberFacts, memberName,
+  firstRows, openOrganisationPage, organisationPages, roleLine,
   type Invitation, type Member, type OrganisationDetails,
 } from '../src/lib/organisation.ts'
 
@@ -14,9 +14,9 @@ const details = (patch: Partial<OrganisationDetails> = {}): OrganisationDetails 
 const member = (user_id: number, role: Member['role'], display_name: string | null = `User ${user_id}`): Member =>
   ({ user_id, email: `u${user_id}@x.test`, display_name, role })
 
-test('headerLine: role with its article, counts with plurals', () => {
-  assert.equal(headerLine(details()), 'You are an admin · 4 members · 3 transcripts')
-  assert.equal(headerLine(details({ role: 'manager', member_count: 1, transcript_count: 1 })), 'You are a manager · 1 member · 1 transcript')
+test('roleLine says your role', () => {
+  assert.equal(roleLine(details()), 'You are an admin of this organisation.')
+  assert.equal(roleLine(details({ role: 'manager' })), 'You are a manager in this organisation. Admins manage its settings.')
 })
 
 test('memberName falls back to the email', () => {

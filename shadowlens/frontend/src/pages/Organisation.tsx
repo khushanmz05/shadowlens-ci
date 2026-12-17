@@ -19,7 +19,7 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { sendJson } from '@/lib/api'
-import { errorText, headerLine, openOrganisationPage, type Member, type OrganisationDetails } from '@/lib/organisation'
+import { errorText, openOrganisationPage, roleLine, type Member, type OrganisationDetails } from '@/lib/organisation'
 import type { Team } from '@/lib/teams'
 
 // Organisation management (issues #55 to #60, #67, #90): one address per page
@@ -127,7 +127,7 @@ export function OrganisationPage() {
           {can('manage_organisation') && <DeleteSection details={details} onDeleted={gone}/>}
         </>
       )
-      default: return <><PageHeader title={details.name} description={headerLine(details)}/><OrganisationOverview details={details} members={members} teams={teams}/></>
+      default: return <><PageHeader title={details.name} description={roleLine(details)}/><OrganisationOverview details={details} members={members} teams={teams}/></>
     }
   }
 
