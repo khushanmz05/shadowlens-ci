@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   askAdmins, cleanName, deleteSummary, deletedMessage, headerLine, invitationLine, inviteLink, memberFacts, memberName,
-  openOrganisationPage, organisationPages,
+  firstRows, openOrganisationPage, organisationPages,
   type Invitation, type Member, type OrganisationDetails,
 } from '../src/lib/organisation.ts'
 
@@ -78,6 +78,12 @@ test('openOrganisationPage: open, refused or unknown', () => {
   assert.deepEqual([openOrganisationPage('api-keys', {})?.page.label, openOrganisationPage('api-keys', {})?.allowed], ['API keys', false])
   assert.equal(openOrganisationPage('api-keys', { manage_settings: true })?.allowed, true)
   for (const wrong of ['nothing', 'members/4', 'Members']) assert.equal(openOrganisationPage(wrong, { manage_members: true }), null)
+})
+
+test('firstRows: at most four rows, and never "and 1 more"', () => {
+  assert.deepEqual(firstRows([1, 2, 3, 4]), { shown: [1, 2, 3, 4], more: 0 })
+  assert.deepEqual(firstRows([1, 2, 3, 4, 5]), { shown: [1, 2, 3], more: 2 })
+  assert.deepEqual(firstRows([]), { shown: [], more: 0 })
 })
 
 test('cleanName collapses spaces like the server does', () => {

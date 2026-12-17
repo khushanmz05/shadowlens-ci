@@ -40,8 +40,11 @@ export function openOrganisationPage(path: string, permissions: Record<string, b
   return page ? { page, allowed: allows(page, permissions) } : null
 }
 
+/** The rows an overview panel shows: four at most, the last one saying how many are left out. */
+export const firstRows = <T>(rows: T[]) => rows.length <= 4 ? { shown: rows, more: 0 } : { shown: rows.slice(0, 3), more: rows.length - 3 }
+
 export const ROLE_LABELS: Record<Role, string> = { admin: 'Admin', manager: 'Manager' }
-export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /** "You are an admin · 4 members · 41 transcripts" */
 export function headerLine(details: OrganisationDetails): string {

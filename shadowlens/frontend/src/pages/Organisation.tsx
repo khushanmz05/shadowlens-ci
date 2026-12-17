@@ -126,7 +126,7 @@ export function OrganisationPage() {
           {can('manage_organisation') && <DeleteSection details={details} onDeleted={gone}/>}
         </>
       )
-      default: return <OrganisationOverview details={details} teamCount={teams.length}/>
+      default: return <OrganisationOverview details={details} members={members} teams={teams}/>
     }
   }
 
@@ -134,7 +134,7 @@ export function OrganisationPage() {
     <div className={WIDE_PAGE}>
       <PageHeader title={details.name} description={headerLine(details)}/>
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[200px_minmax(0,880px)] xl:gap-8">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[200px_minmax(0,1fr)] xl:gap-8">
         <OrganisationNav pages={organisationPages(details.permissions)} current={open?.page}/>
         {/* Keyed by organisation: switching it starts each page afresh. */}
         <div key={details.id} className="grid grid-cols-[minmax(0,1fr)] gap-5">{content(details)}</div>
