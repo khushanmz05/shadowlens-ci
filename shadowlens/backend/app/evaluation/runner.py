@@ -93,9 +93,9 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def execute(conn: sqlite3.Connection, dataset: Dataset, classifier: str, on_sample=None) -> int:
-    """Run and store; returns the run's id. `on_sample(sample)` is called
-    after each sample is saved."""
+def execute(conn: sqlite3.Connection, dataset: Dataset, classifier: str, on_sample=None, on_start=None) -> int:
+    """Run and store; returns the run's id. `on_start(run_id)` is called before
+    the first sample, `on_sample(sample)` after each one is saved."""
     version = classifier_version.active()
     run_id = conn.execute(
         """INSERT INTO runs (dataset_id, dataset_sha256, samples_total, classifier, version_id, version_name,
@@ -105,6 +105,8 @@ def execute(conn: sqlite3.Connection, dataset: Dataset, classifier: str, on_samp
          json.dumps(version.config, sort_keys=True), _now()),
     ).lastrowid
     conn.commit()
+    if on_start:
+        on_start(run_id)
 
     status, reason, paid = "stopped", "interrupted", False
     try:
