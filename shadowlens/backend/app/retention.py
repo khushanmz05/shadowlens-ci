@@ -16,6 +16,8 @@ Which content period applies (issue #58), see effective_period():
   through `uploaded_by_user_id`). It can only shorten the organisation's
   period: the organisation, as data controller, sets the maximum.
 - With neither, SHADOWLENS_RETENTION_DEFAULT applies (default 1 month).
+- A team can have its own period (issue #89). It only ever shortens the
+  result of the rules above, the system default included.
 """
 import datetime
 import logging
@@ -90,10 +92,17 @@ def default_days() -> int:
     return PRESETS[DEFAULT_PRESET]
 
 
-def effective_period(user_preset: str | None, org_days: int | None) -> tuple[int, str]:
+def effective_period(
+    user_preset: str | None, org_days: int | None, team_days: int | None = None,
+) -> tuple[int, str]:
     """(days, source): the shorter of the user's preset and the organisation's
-    setting; the system default when neither is set. Source is "user",
-    "organisation" or "default"."""
+    setting; the system default when neither is set; the team's period when it
+    is shorter still. Source is "user", "organisation", "default" or "team"."""
+    days, source = _period_without_team(user_preset, org_days)
+    return (team_days, "team") if team_days is not None and team_days < days else (days, source)
+
+
+def _period_without_team(user_preset: str | None, org_days: int | None) -> tuple[int, str]:
     user_days = PRESETS.get(user_preset) if user_preset else None
     if user_days is not None and (org_days is None or user_days < org_days):
         return user_days, "user"
@@ -102,26 +111,32 @@ def effective_period(user_preset: str | None, org_days: int | None) -> tuple[int
     return default_days(), "default"
 
 
-def content_retention_days(user_preset: str | None, org_days: int | None = None) -> int:
-    return effective_period(user_preset, org_days)[0]
+def content_retention_days(
+    user_preset: str | None, org_days: int | None = None, team_days: int | None = None,
+) -> int:
+    return effective_period(user_preset, org_days, team_days)[0]
 
 
-def record_retention_days(user_preset: str | None, org_days: int | None = None) -> int:
+def record_retention_days(
+    user_preset: str | None, org_days: int | None = None, team_days: int | None = None,
+) -> int:
     # A record is never deleted before its content would have been purged.
-    return max(FINDINGS_RETENTION_DAYS, content_retention_days(user_preset, org_days))
+    return max(FINDINGS_RETENTION_DAYS, content_retention_days(user_preset, org_days, team_days))
 
 
-def expiry_dates(uploaded_at: str | None, user_preset: str | None, org_days: int | None = None) -> dict:
+def expiry_dates(
+    uploaded_at: str | None, user_preset: str | None, org_days: int | None = None, team_days: int | None = None,
+) -> dict:
     """Return when a transcript's content and whole record expire (ISO strings)."""
     uploaded = parse_timestamp(uploaded_at)
     if uploaded is None:
         return {"content_expires_at": None, "record_expires_at": None}
     return {
         "content_expires_at": (
-            uploaded + datetime.timedelta(days=content_retention_days(user_preset, org_days))
+            uploaded + datetime.timedelta(days=content_retention_days(user_preset, org_days, team_days))
         ).isoformat(),
         "record_expires_at": (
-            uploaded + datetime.timedelta(days=record_retention_days(user_preset, org_days))
+            uploaded + datetime.timedelta(days=record_retention_days(user_preset, org_days, team_days))
         ).isoformat(),
     }
 

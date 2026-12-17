@@ -72,6 +72,7 @@ Each route declares what it needs. `member` means any member of the organisation
 | `PUT /api/organisations/{organisation_id}/members/{member_id}` | `manage_members` |
 | `DELETE /api/organisations/{organisation_id}/members/{member_id}` | `manage_members` |
 | `PUT /api/organisations/{organisation_id}/members/{member_id}/team` | `manage_members` |
+| `GET /api/organisations/{organisation_id}/members/{member_id}/team/preview` | `manage_members` |
 | `GET /api/organisations/{organisation_id}/members/{member_id}/permissions` | `manage_members` |
 | `PUT /api/organisations/{organisation_id}/members/{member_id}/permissions` | `manage_members` |
 | `GET /api/organisations/{organisation_id}/content-views` | `manage_members` |
@@ -79,6 +80,8 @@ Each route declares what it needs. `member` means any member of the organisation
 | `POST /api/organisations/{organisation_id}/teams` | `manage_settings` |
 | `PATCH /api/organisations/{organisation_id}/teams/{team_id}` | `manage_settings` |
 | `DELETE /api/organisations/{organisation_id}/teams/{team_id}` | `manage_settings` |
+| `GET /api/organisations/{organisation_id}/teams/{team_id}/retention/preview` | `manage_settings` |
+| `PUT /api/organisations/{organisation_id}/teams/{team_id}/retention` | `manage_settings` |
 | `GET /api/organisations/{organisation_id}/retention` | `member` |
 | `GET /api/organisations/{organisation_id}/retention/preview` | `manage_settings` |
 | `PUT /api/organisations/{organisation_id}/retention` | `manage_settings` |

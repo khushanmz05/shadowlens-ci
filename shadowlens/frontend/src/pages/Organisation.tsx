@@ -49,6 +49,7 @@ export function OrganisationPage() {
   const [members, setMembers] = useState<Member[]>([])
   const [teams, setTeams] = useState<Team[]>([])
   const [loadError, setLoadError] = useState('')
+  const [teamsRevision, setTeamsRevision] = useState(0)
 
   const load = useCallback(() => {
     if (organisationId == null) return Promise.resolve()
@@ -62,6 +63,10 @@ export function OrganisationPage() {
     )
   }, [organisationId])
   useEffect(() => { void load() }, [load])
+  const teamsChanged = useCallback(async () => {
+    await load()
+    setTeamsRevision(revision => revision + 1)
+  }, [load])
 
   // Your own role or membership may have changed: re-read both. The action
   // itself already succeeded, so a failed refresh must not read as a failure
@@ -109,8 +114,8 @@ export function OrganisationPage() {
       {loadError && <p role="alert" className="rounded-md bg-flagged-bg px-3 py-2 text-sm text-flagged-ink">{loadError}. What you see may be out of date.</p>}
       {/* Sections keyed by organisation remount when it changes; sibling keys must differ. */}
       <MembersSection details={details} members={members} teams={teams} myId={user.id} onChanged={changed} onLeft={gone}/>
-      <TeamsSection key={`teams-${details.id}`} organisationId={details.id} teams={teams} isAdmin={can('manage_settings')} onChanged={load}/>
-      <RetentionSection key={`retention-${details.id}`} organisationId={details.id}/>
+      <TeamsSection key={`teams-${details.id}`} organisationId={details.id} teams={teams} isAdmin={can('manage_settings')} onChanged={teamsChanged}/>
+      <RetentionSection key={`retention-${details.id}`} organisationId={details.id} revision={teamsRevision} onChanged={load}/>
       {can('manage_members') && <ContentViewsSection key={`views-${details.id}`} organisationId={details.id}/>}
       {can('manage_members') && <InvitationsSection key={`invitations-${details.id}`} organisationId={details.id} organisationName={details.name}/>}
       {can('manage_settings') && <ApiKeysSection key={`api-keys-${details.id}`} organisationId={details.id} organisationName={details.name}/>}

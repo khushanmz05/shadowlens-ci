@@ -72,3 +72,9 @@ test('no confidence: a cleared transcript has no problems, any other level is mi
   assert.equal(missingConfidenceText(null), 'Confidence unavailable')
   assert.equal(missingConfidenceText(undefined), 'Confidence unavailable')
 })
+
+test('retentionLine names the team whose period applies (#89)', () => {
+  assert.equal(
+    retentionLine(d({ content_expires_at: '2026-12-12T10:00:00+00:00', record_expires_at: '2027-11-12T10:00:00+00:00', retention_days: 7, retention_source: 'team', team_name: 'Support' })),
+    'Conversation kept until 12 Dec 2026 (1 week, Support team) · findings until 12 Nov 2027')
+})

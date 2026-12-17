@@ -18,7 +18,15 @@ import { Section, SectionError } from './Section'
 const TERM = 'text-sm text-muted-ink'
 const VALUE = 'text-[15px] text-ink'
 
-export function RetentionSection({ organisationId }: { organisationId: number }) {
+type Props = {
+  organisationId: number
+  /** Changes when a team's period does: the history shown here includes it (#89). */
+  revision?: number
+  /** After a change: the teams' periods depend on this one. */
+  onChanged?: () => Promise<void>
+}
+
+export function RetentionSection({ organisationId, revision = 0, onChanged }: Props) {
   const [policy, setPolicy] = useState<OrganisationRetention | null>(null)
   const [choice, setChoice] = useState('default')
   const [loadError, setLoadError] = useState('')
@@ -32,7 +40,7 @@ export function RetentionSection({ organisationId }: { organisationId: number })
       err => setLoadError(errorText(err, 'The retention policy could not be loaded')),
     )
   }, [organisationId])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, revision])
 
   const next = settingFromValue(choice)
 
@@ -45,6 +53,7 @@ export function RetentionSection({ organisationId }: { organisationId: number })
       setPolicy(saved)
       setChoice(settingValue(saved.retention_days))
       toast(`Conversations are now kept for ${periodLabel(saved.effective_days)}`)
+      await onChanged?.()
     } finally {
       setBusy(false)
     }
@@ -104,7 +113,7 @@ export function RetentionSection({ organisationId }: { organisationId: number })
           <dd className={`${VALUE} tabular-nums`}>{nextPurgeText(policy)}</dd>
         </div>
       </dl>
-      <p className="px-4 pt-3 text-sm text-pretty text-muted-ink">Periods count from the upload date. A member's personal setting can only shorten the period for their own conversations.</p>
+      <p className="px-4 pt-3 text-sm text-pretty text-muted-ink">Periods count from the upload date. A team's period, or a member's personal setting for their own conversations, can only shorten it.</p>
 
       {policy.can_change ? (
         <form onSubmit={submit} className="mt-4 grid gap-1.5 border-t border-hairline px-4 pt-4">
@@ -125,7 +134,7 @@ export function RetentionSection({ organisationId }: { organisationId: number })
 
       <div className="mt-5 border-t border-hairline px-4 pt-3">
         <h3 className="text-[15px] font-bold text-ink">Changes</h3>
-        <p className="text-sm text-muted-ink">Every change to the period is recorded.</p>
+        <p className="text-sm text-muted-ink">Every change to the period, or to a team's, is recorded.</p>
       </div>
       {policy.history.length === 0
         ? <p className="px-4 pt-1 pb-4 text-sm text-muted-ink">No changes yet: the system default has always applied.</p>

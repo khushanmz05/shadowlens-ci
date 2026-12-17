@@ -3,7 +3,7 @@
 // app modules, so Node's test runner loads this file directly.
 import type { TranscriptDetail } from '@/lib/types'
 import { parseServerTime } from './time.ts'
-import { periodLabel } from './retention.ts'
+import { periodLabel, teamSource } from './retention.ts'
 
 const ROLES: Record<string, string> = {
   user: 'Person', human: 'Person',
@@ -40,7 +40,9 @@ export function retentionLine(detail: TranscriptDetail): string {
   const removed = longDate(detail.content_purged_at)
   if (removed) return `Conversation removed on ${removed} under the retention policy${findings ? ` · findings kept until ${findings}` : ''}`
   const kept = longDate(detail.content_expires_at)
-  const source = detail.retention_source ? SOURCE[detail.retention_source] : null
+  const source = detail.retention_source === 'team'
+    ? (detail.team_name ? teamSource(detail.team_name) : 'team setting')
+    : detail.retention_source ? SOURCE[detail.retention_source] : null
   const period = detail.retention_days && source ? ` (${periodLabel(detail.retention_days)}, ${source})` : ''
   if (kept) return `Conversation kept until ${kept}${period}${findings ? ` · findings until ${findings}` : ''}`
   return 'Retention dates unavailable'

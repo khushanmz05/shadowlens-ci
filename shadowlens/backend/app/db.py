@@ -300,6 +300,12 @@ def init_db():
         conn.execute(
             "CREATE INDEX IF NOT EXISTS team_memberships_team ON team_memberships (team_id)"
         )
+        # Retention per team (issue #89): NULL means no period of its own.
+        # A change keeps the team's name as it was; NULL is the organisation's.
+        if "retention_days" not in {row[1] for row in conn.execute("PRAGMA table_info(teams)")}:
+            conn.execute("ALTER TABLE teams ADD COLUMN retention_days INTEGER")
+        if "team_name" not in {row[1] for row in conn.execute("PRAGMA table_info(retention_changes)")}:
+            conn.execute("ALTER TABLE retention_changes ADD COLUMN team_name TEXT")
         # Members who have had a team in an organisation: only a first team
         # takes their older transcripts without one, so deleting a team and
         # reassigning its members never rewrites their history.
@@ -812,6 +818,7 @@ def get_transcript(transcript_id: int) -> dict | None:
                    t.usage_quality_label, t.classifier_used,
                    t.raw_result, t.usage_metrics,
                    t.content_purged_at, u.retention_preset, org.retention_days,
+                   tm.retention_days, tm.name,
                    t.organisation_id, t.uploaded_by_user_id,
                    COALESCE(u.display_name, u.email, 'API key ' || k.name),
                    t.uploaded_by_api_key_id, t.team_id,
@@ -822,6 +829,7 @@ def get_transcript(transcript_id: int) -> dict | None:
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             LEFT JOIN api_keys AS k ON k.id = t.uploaded_by_api_key_id
             LEFT JOIN organisations AS org ON org.id = t.organisation_id
+            LEFT JOIN teams AS tm ON tm.id = t.team_id
             WHERE t.id = ?
             """,
             (transcript_id,),
@@ -837,6 +845,7 @@ def get_transcript(transcript_id: int) -> dict | None:
             "usage_quality_label", "classifier_used",
             "raw_result", "usage_metrics",
             "content_purged_at", "retention_preset", "organisation_retention_days",
+            "team_retention_days", "team_name",
             "organisation_id", "uploaded_by_user_id", "uploaded_by_name",
             "uploaded_by_api_key_id", "team_id",
             "classified_chars", "total_chars", "classify_calls",
@@ -846,12 +855,13 @@ def get_transcript(transcript_id: int) -> dict | None:
         _attach_verdicts(conn, [record])
         user_preset = record["retention_preset"]
         org_days = record.pop("organisation_retention_days")
+        team_days = record.pop("team_retention_days")
         record["retention_preset"] = retention.effective_preset(user_preset)
         record["retention_days"], record["retention_source"] = retention.effective_period(
-            user_preset, org_days
+            user_preset, org_days, team_days
         )
         record.update(
-            retention.expiry_dates(record["uploaded_at"], user_preset, org_days)
+            retention.expiry_dates(record["uploaded_at"], user_preset, org_days, team_days)
         )
         record["raw_result"] = (
             json.loads(record["raw_result"])
@@ -926,16 +936,17 @@ def purge_expired(now=None) -> dict:
         rows = conn.execute(
             """
             SELECT t.id, t.uploaded_at, t.content_purged_at, u.retention_preset,
-                   o.retention_days
+                   o.retention_days, tm.retention_days
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
             LEFT JOIN organisations AS o ON o.id = t.organisation_id
+            LEFT JOIN teams AS tm ON tm.id = t.team_id
             """
         ).fetchall()
 
         to_delete, to_purge = [], []
-        for transcript_id, uploaded_at, purged_at, preset, org_days in rows:
-            expiry = retention.expiry_dates(uploaded_at, preset, org_days)
+        for transcript_id, uploaded_at, purged_at, preset, org_days, team_days in rows:
+            expiry = retention.expiry_dates(uploaded_at, preset, org_days, team_days)
             if expiry["content_expires_at"] is None:
                 continue  # unknown upload date: never guess, keep it
             if retention.parse_timestamp(expiry["record_expires_at"]) <= now:
@@ -1643,26 +1654,31 @@ def set_organisation_retention(organisation_id: int, days: int | None, user_id: 
         conn.execute(
             "UPDATE organisations SET retention_days = ? WHERE id = ?", (days, organisation_id)
         )
-        conn.execute(
-            """
-            INSERT INTO retention_changes
-                (organisation_id, changed_by_user_id, changed_at, old_days, new_days)
-            VALUES (?, ?, ?, ?, ?)
-            """,
-            (organisation_id, user_id, _utc_now_iso(), old, days),
-        )
+        _record_retention_change(conn, organisation_id, user_id, old, days)
         conn.commit()
         return True
     finally:
         conn.close()
 
 
+def _record_retention_change(conn, organisation_id, user_id, old, new, team_name=None) -> None:
+    conn.execute(
+        """
+        INSERT INTO retention_changes
+            (organisation_id, changed_by_user_id, changed_at, old_days, new_days, team_name)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        (organisation_id, user_id, _utc_now_iso(), old, new, team_name),
+    )
+
+
 def retention_history(organisation_id: int, limit: int = 20) -> list:
+    """The changes to the organisation's period and its teams' (#89), newest first."""
     conn = get_conn()
     try:
         rows = conn.execute(
             """
-            SELECT c.id, c.changed_at, COALESCE(u.display_name, u.email), c.old_days, c.new_days
+            SELECT c.id, c.changed_at, COALESCE(u.display_name, u.email), c.old_days, c.new_days, c.team_name
             FROM retention_changes AS c
             LEFT JOIN users AS u ON u.id = c.changed_by_user_id
             WHERE c.organisation_id = ?
@@ -1672,7 +1688,7 @@ def retention_history(organisation_id: int, limit: int = 20) -> list:
             (organisation_id, limit),
         ).fetchall()
         return [
-            dict(zip(("id", "changed_at", "changed_by_name", "old_days", "new_days"), row))
+            dict(zip(("id", "changed_at", "changed_by_name", "old_days", "new_days", "team_name"), row))
             for row in rows
         ]
     finally:
@@ -1681,27 +1697,97 @@ def retention_history(organisation_id: int, limit: int = 20) -> list:
 
 def count_content_purged_with(organisation_id: int, org_days: int | None, now=None) -> int:
     """How many of the organisation's transcripts would lose their content at
-    the next purge if its period were `org_days` (user presets still apply)."""
+    the next purge if its period were `org_days` (user presets and team periods still apply)."""
     now = now or retention.now()
+    return sum(
+        _content_expired(uploaded_at, now, preset, org_days, team_days)
+        for uploaded_at, preset, _, team_days in _unpurged("t.organisation_id = ?", (organisation_id,))
+    )
+
+
+def _unpurged(where: str, params: tuple) -> list:
+    """(uploaded_at, user preset, organisation days, team days) of the
+    matching transcripts that still have their content."""
     conn = get_conn()
     try:
-        rows = conn.execute(
-            """
-            SELECT t.uploaded_at, u.retention_preset
+        return conn.execute(
+            f"""
+            SELECT t.uploaded_at, u.retention_preset, o.retention_days, tm.retention_days
             FROM transcripts AS t
             LEFT JOIN users AS u ON u.id = t.uploaded_by_user_id
-            WHERE t.organisation_id = ? AND t.content_purged_at IS NULL
+            LEFT JOIN organisations AS o ON o.id = t.organisation_id
+            LEFT JOIN teams AS tm ON tm.id = t.team_id
+            WHERE t.content_purged_at IS NULL AND {where}
             """,
-            (organisation_id,),
+            params,
         ).fetchall()
     finally:
         conn.close()
-    count = 0
-    for uploaded_at, preset in rows:
-        expires = retention.expiry_dates(uploaded_at, preset, org_days)["content_expires_at"]
-        if expires is not None and retention.parse_timestamp(expires) <= now:
-            count += 1
-    return count
+
+
+def _content_expired(uploaded_at, now, preset, org_days, team_days) -> bool:
+    expires = retention.expiry_dates(uploaded_at, preset, org_days, team_days)["content_expires_at"]
+    return expires is not None and retention.parse_timestamp(expires) <= now
+
+
+# --- retention per team (issue #89) ---------------------------------------------
+
+def set_team_retention(team_id: int, days: int | None, user_id: int) -> dict | None:
+    """Save the team's period and record the change (nothing is recorded when
+    the value is the same). The team, or None if it no longer exists."""
+    conn = get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT organisation_id, name, retention_days FROM teams WHERE id = ?", (team_id,)
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return None
+        organisation_id, name, old = row
+        if old != days:
+            conn.execute("UPDATE teams SET retention_days = ? WHERE id = ?", (days, team_id))
+            _record_retention_change(conn, organisation_id, user_id, old, days, name)
+        conn.commit()
+    finally:
+        conn.close()
+    return get_team(team_id)
+
+
+def count_team_content_purged_with(team_id: int, days: int | None, now=None) -> int:
+    """How many of the team's transcripts would lose their content at the next
+    purge if its period were `days` (None: no period of its own)."""
+    now = now or retention.now()
+    return sum(
+        _content_expired(uploaded_at, now, preset, org_days, days)
+        for uploaded_at, preset, org_days, _ in _unpurged("t.team_id = ?", (team_id,))
+    )
+
+
+def count_first_team_content_purged(organisation_id: int, user_id: int, team_id: int, now=None) -> int:
+    """How many more conversations the next purge would delete if this member
+    joined this team. Only a first team takes a member's older transcripts
+    (set_member_team), so it is 0 for any later one."""
+    now = now or retention.now()
+    conn = get_conn()
+    try:
+        had_team = conn.execute(
+            "SELECT 1 FROM team_first_assignments WHERE user_id = ? AND organisation_id = ?",
+            (user_id, organisation_id),
+        ).fetchone()
+        team = conn.execute("SELECT retention_days FROM teams WHERE id = ?", (team_id,)).fetchone()
+    finally:
+        conn.close()
+    if had_team or team is None:
+        return 0
+    rows = _unpurged(
+        "t.organisation_id = ? AND t.uploaded_by_user_id = ? AND t.team_id IS NULL", (organisation_id, user_id)
+    )
+    return sum(
+        _content_expired(uploaded_at, now, preset, org_days, team[0])
+        and not _content_expired(uploaded_at, now, preset, org_days, None)
+        for uploaded_at, preset, org_days, _ in rows
+    )
 
 
 def record_scheduled_purge(at) -> None:
@@ -1756,10 +1842,22 @@ def _is_unique_violation(error: sqlite3.IntegrityError) -> bool:
 _TEAM_SELECT = """
     SELECT t.id, t.organisation_id, t.name, t.created_at,
            (SELECT COUNT(*) FROM team_memberships WHERE team_id = t.id),
-           (SELECT COUNT(*) FROM transcripts WHERE team_id = t.id)
+           (SELECT COUNT(*) FROM transcripts WHERE team_id = t.id),
+           t.retention_days, o.retention_days
     FROM teams AS t
+    JOIN organisations AS o ON o.id = t.organisation_id
 """
-_TEAM_COLUMNS = ("id", "organisation_id", "name", "created_at", "member_count", "transcript_count")
+_TEAM_COLUMNS = (
+    "id", "organisation_id", "name", "created_at", "member_count", "transcript_count", "retention_days",
+)
+
+
+def _team(row) -> dict:
+    """A team, with the period its conversations get before personal presets (#89)."""
+    *values, org_days = row
+    team = dict(zip(_TEAM_COLUMNS, values))
+    team["effective_retention_days"] = retention.effective_period(None, org_days, team["retention_days"])[0]
+    return team
 
 
 def list_teams(organisation_ids) -> list:
@@ -1774,7 +1872,7 @@ def list_teams(organisation_ids) -> list:
             " ORDER BY lower(t.name), t.id",
             ids,
         ).fetchall()
-        return [dict(zip(_TEAM_COLUMNS, row)) for row in rows]
+        return [_team(row) for row in rows]
     finally:
         conn.close()
 
@@ -1783,7 +1881,7 @@ def get_team(team_id: int) -> dict | None:
     conn = get_conn()
     try:
         row = conn.execute(_TEAM_SELECT + " WHERE t.id = ?", (team_id,)).fetchone()
-        return dict(zip(_TEAM_COLUMNS, row)) if row else None
+        return _team(row) if row else None
     finally:
         conn.close()
 
@@ -1831,10 +1929,17 @@ def rename_team(team_id: int, name: str) -> dict | None:
     return get_team(team_id)
 
 
-def delete_team(team_id: int) -> None:
-    """Members and transcripts of the team are left with no team."""
+def delete_team(team_id: int, user_id: int | None = None) -> None:
+    """Members and transcripts of the team are left with no team, so its
+    retention period no longer applies: that is recorded as a change (#89)."""
     conn = get_conn()
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT organisation_id, name, retention_days FROM teams WHERE id = ?", (team_id,)
+        ).fetchone()
+        if row is not None and row[2] is not None:
+            _record_retention_change(conn, row[0], user_id, row[2], None, row[1])
         conn.execute("DELETE FROM teams WHERE id = ?", (team_id,))
         conn.commit()
     finally:

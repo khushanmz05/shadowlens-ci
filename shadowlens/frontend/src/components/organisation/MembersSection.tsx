@@ -4,7 +4,7 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { sendJson } from '@/lib/api'
 import { ROLE_LABELS, askAdmins, errorText, memberFacts, memberName, type Member, type OrganisationDetails, type Role } from '@/lib/organisation'
-import type { Team } from '@/lib/teams'
+import { joinTeamWarning, type Team } from '@/lib/teams'
 import { differenceLine } from '@/lib/permissions'
 import MemberPermissions from './MemberPermissions'
 import RoleSelect from './RoleSelect'
@@ -46,6 +46,8 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
   const stale = useRef(false)
   // The member whose team is being saved: their select is locked until the list reloads.
   const [savingTeam, setSavingTeam] = useState<number | null>(null)
+  // A first team that would delete earlier conversations, waiting for confirmation (#89).
+  const [joining, setJoining] = useState<{ member: Member; team: Team; count: number } | null>(null)
   // The manager whose permissions are open under their row (#59), one at a time.
   const [openPermissions, setOpenPermissions] = useState<number | null>(null)
 
@@ -72,15 +74,27 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
     setError('')
     setSavingTeam(member.user_id)
     try {
-      await sendJson(`/organisations/${details.id}/members/${member.user_id}/team`, { method: 'PUT', body: JSON.stringify({ team_id: teamId }) })
       const team = teams.find(t => t.id === teamId)
-      toast(team ? `${memberName(member)} is now in ${team.name}` : `${memberName(member)} is no longer in a team`)
-      await onChanged()
+      if (team && team.retention_days != null) {
+        const preview = await sendJson<{ conversations_to_delete: number }>(`/organisations/${details.id}/members/${member.user_id}/team/preview?team_id=${team.id}`)
+        if (preview.conversations_to_delete > 0) {
+          setJoining({ member, team, count: preview.conversations_to_delete })
+          return
+        }
+      }
+      await saveTeam(member, teamId)
     } catch (err) {
       setError(errorText(err, 'The team could not be changed'))
     } finally {
       setSavingTeam(null)
     }
+  }
+
+  async function saveTeam(member: Member, teamId: number | null) {
+    await sendJson(`/organisations/${details.id}/members/${member.user_id}/team`, { method: 'PUT', body: JSON.stringify({ team_id: teamId }) })
+    const team = teams.find(t => t.id === teamId)
+    toast(team ? `${memberName(member)} is now in ${team.name}` : `${memberName(member)} is no longer in a team`)
+    await onChanged()
   }
 
   async function remove(member: Member) {
@@ -124,7 +138,7 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
                   : <p className="text-sm text-pretty text-muted-ink">The only admin. Make someone else an admin before changing this role or leaving.</p>)}
               </div>
               {showTeams && (isAdmin
-                ? <TeamSelect value={member.team_id} teams={teams} label={`Team of ${name}`} disabled={savingTeam === member.user_id} onChange={teamId => void setTeam(member, teamId)}/>
+                ? <TeamSelect id={`team-of-${member.user_id}`} value={member.team_id} teams={teams} label={`Team of ${name}`} disabled={savingTeam === member.user_id} onChange={teamId => void setTeam(member, teamId)}/>
                 : <span className={member.team_name ? 'truncate text-[15px] text-ink' : 'text-[15px] text-muted-ink'}><span className="sr-only">Team: </span>{member.team_name ?? 'No team'}</span>)}
               {isAdmin && facts.canChangeRole
                 ? <RoleSelect id={roleId(member)} value={member.role} label={`Role of ${name}`} onChange={role => chooseRole(member, role)}/>
@@ -166,6 +180,20 @@ export function MembersSection({ details, members, teams, myId, onChanged, onLef
           )
         })}
       </ul>
+      <ConfirmDialog
+        open={joining != null}
+        onOpenChange={open => {
+          if (open || !joining) return
+          const id = `team-of-${joining.member.user_id}`
+          setJoining(null)
+          focusLater(id)
+        }}
+        title={joining ? `Add ${memberName(joining.member)} to ${joining.team.name}?` : ''}
+        description={joining && joinTeamWarning(memberName(joining.member), joining.team, joining.count)}
+        confirmLabel={joining ? `Add to ${joining.team.name}` : ''}
+        destructive
+        onConfirm={async () => { if (joining) await saveTeam(joining.member, joining.team.id) }}
+      />
       <ConfirmDialog
         open={pending != null}
         onOpenChange={open => {
